@@ -27,6 +27,9 @@ const QS_SVC_HASH: [u8; 3] = [0xfc, 0x9f, 0x5e];
 const CONTROL_PREFIX: [u8; 3] = [0, 0, 0];
 const MAX_MESSAGE: usize = 5 * 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+// The ATT guard brings the LE link up (a Pixel takes ~6 s); past this the L2CAP attempt and the
+// GATT/weave fallback get the rest of the send's link deadline.
+const ATT_GUARD_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// SocketControlFrame { type: INTRODUCTION, introduction { service_id_hash, socket_version: V2 } }
 const INTRODUCTION: [u8; 11] = [0x08, 0x01, 0x12, 0x07, 0x0a, 0x03, 0xfc, 0x9f, 0x5e, 0x10, 0x02];
@@ -88,10 +91,15 @@ pub async fn l2cap_connect(adapter: &Adapter, rx: &BleReceiver) -> Result<Duplex
     // drops if pairing is declined. Quick Share doesn't need pairing (its channel is UKEY2
     // encrypted). QSD_L2CAP_ATT_GUARD=0 turns this off.
     let att_guard = if std::env::var("QSD_L2CAP_ATT_GUARD").map(|v| v != "0").unwrap_or(true) {
-        match crate::hdl::att::AttClient::connect(rx.address, addr_type).await {
-            Ok((client, _notifications)) => Some(client),
-            Err(e) => {
+        let guard = crate::hdl::att::AttClient::connect(rx.address, addr_type);
+        match tokio::time::timeout(ATT_GUARD_TIMEOUT, guard).await {
+            Ok(Ok((client, _notifications))) => Some(client),
+            Ok(Err(e)) => {
                 warn!("{INNER_NAME}: ATT guard failed ({e}); bluetoothd may ask to pair");
+                None
+            }
+            Err(_) => {
+                warn!("{INNER_NAME}: ATT guard timed out; bluetoothd may ask to pair");
                 None
             }
         }
