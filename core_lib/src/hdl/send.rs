@@ -34,8 +34,6 @@ pub async fn send_files_ble(
     sender: Sender<ChannelMessage>,
     ctk: CancellationToken,
 ) -> Result<TransferState, anyhow::Error> {
-    // No FastInit advertisement while sending (see `FastInitPause`).
-    let _fast_init_pause = crate::hdl::FastInitPause::hold();
     // Bluetooth link: the receiver's L2CAP channel when it advertises one (faster, sets up
     // sooner), else (or if that fails) its GATT/weave socket. QSD_BLE_L2CAP=0 forces weave.
     let connect = async {
@@ -60,6 +58,12 @@ pub async fn send_files_ble(
         }
         _ = ctk.cancelled() => return Ok(TransferState::Cancelled),
     };
+    // With the link up, the FastInit advertisement goes off until the send ends (see
+    // `FastInitPause`); QSD_FASTINIT_SEND_PAUSE=0 keeps it on.
+    let _fast_init_pause = std::env::var("QSD_FASTINIT_SEND_PAUSE")
+        .map(|v| v != "0")
+        .unwrap_or(true)
+        .then(crate::hdl::FastInitPause::hold);
     let mut or = OutboundRequest::new(
         random_endpoint_id(),
         MigratableStream::Ble(stream),

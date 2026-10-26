@@ -109,8 +109,6 @@ pub async fn discover_receivers(
     timeout: Duration,
     settle: Duration,
 ) -> Result<Vec<BleReceiver>, anyhow::Error> {
-    // No FastInit advertisement while scanning, nor for a while after (see `FastInitPause`).
-    let _fast_init_pause = crate::hdl::FastInitPause::hold();
     let svc = Uuid::from_u16(QS_GATT_SERVICE);
     // Keep discovery running while we poll; BlueZ's cache also lists devices from earlier
     // scans (whose random addresses may be gone), so only take ones seen now (RSSI set).

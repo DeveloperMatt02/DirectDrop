@@ -14,13 +14,13 @@ const SERVICE_DATA: Bytes = Bytes::from_static(&[
 
 const INNER_NAME: &str = "BleAdvertiser";
 
-// Bluetooth scans and sends pause this advertisement: a phone on its Receive screen (seen with a
-// OnePlus Nord4) restarts its own Quick Share advertising, with a new address and a new GATT/L2CAP
-// session, each time it sees it appear or vanish, so a link to the address just found died.
+// Sends pause this advertisement once the Bluetooth link is up: a phone on its Receive screen (seen
+// with a OnePlus Nord4) restarts its own Quick Share advertising, with a new address and a new
+// GATT/L2CAP session, each time it sees it appear or vanish. Scans keep it on: a phone that isn't
+// on its Receive screen (seen with a Samsung S23) only advertises as a receiver while it hears it.
 static FAST_INIT_HOLDS: AtomicUsize = AtomicUsize::new(0);
 static FAST_INIT_PAUSED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
-/// How long the pause outlasts the last scan or send, so the address found stays valid while the
-/// user picks a phone and between attempts.
+/// How long the pause outlasts the last send, so the phone's address stays valid between attempts.
 const FAST_INIT_PAUSE_TAIL: Duration = Duration::from_secs(120);
 
 /// Keeps the 0xFE2C FastInit advertisement off while alive, and for `FAST_INIT_PAUSE_TAIL` after.
@@ -42,6 +42,25 @@ impl Drop for FastInitPause {
             }
         }
         FAST_INIT_HOLDS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs the FastInit advertisement until `ctk` is cancelled. QSD_NO_FASTINIT=1 skips it
+/// (diagnostics: it makes some phones restart their Quick Share advertising every few seconds).
+pub async fn run_fast_init(ctk: CancellationToken) {
+    if std::env::var_os("QSD_NO_FASTINIT").is_some() {
+        info!("{INNER_NAME}: disabled (QSD_NO_FASTINIT)");
+        return;
+    }
+    let blea = match BleAdvertiser::new().await {
+        Ok(b) => b,
+        Err(e) => {
+            error!("Couldn't init {INNER_NAME}: {e}");
+            return;
+        }
+    };
+    if let Err(e) = blea.run(ctk).await {
+        error!("Couldn't start {INNER_NAME}: {e}");
     }
 }
 
