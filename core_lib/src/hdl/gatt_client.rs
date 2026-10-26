@@ -1,12 +1,18 @@
-use std::collections::HashMap;
-use std::time::Duration;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::anyhow;
 use bluer::gatt::remote::Characteristic;
-use bluer::{Adapter, Address, Device, Uuid, UuidExt};
+use bluer::{
+    Adapter, AdapterEvent, Address, Device, DeviceEvent, DeviceProperty, DiscoveryFilter,
+    DiscoveryTransport, Uuid, UuidExt,
+};
 
 use crate::hdl::att::AttClient;
 use futures::StreamExt;
+use futures::stream::SelectAll;
+use tokio::sync::Notify;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
 const INNER_NAME: &str = "WeaveClient";
@@ -128,22 +134,15 @@ pub async fn discover_receivers(
     };
     let start = tokio::time::Instant::now();
     let mut first_seen: Option<tokio::time::Instant> = None;
-    // Per endpoint, the address that showed up last wins (a phone that restarts its advertising
-    // leaves the old address in BlueZ's cache for a while); RSSI breaks ties.
-    let mut found: HashMap<[u8; 4], (BleReceiver, i16, u64)> = HashMap::new();
-    let mut order: HashMap<Address, u64> = HashMap::new();
-    let mut round: u64 = 0;
+    let mut found: HashMap<[u8; 4], (BleReceiver, i16)> = HashMap::new();
     loop {
-        round += 1;
         for addr in adapter.device_addresses().await? {
             if let Some((r, rssi)) = check(addr).await {
                 first_seen.get_or_insert_with(tokio::time::Instant::now);
-                let seen = *order.entry(addr).or_insert(round);
                 match found.get(&r.endpoint_id) {
-                    Some((_, best, best_seen))
-                        if *best_seen > seen || (*best_seen == seen && *best >= rssi) => {}
+                    Some((_, best)) if *best >= rssi => {}
                     _ => {
-                        found.insert(r.endpoint_id, (r, rssi, seen));
+                        found.insert(r.endpoint_id, (r, rssi));
                     }
                 }
             }
@@ -157,8 +156,160 @@ pub async fn discover_receivers(
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     let mut v: Vec<_> = found.into_values().collect();
-    v.sort_by_key(|(_, rssi, _)| -rssi);
-    Ok(v.into_iter().map(|(r, _, _)| r).collect())
+    v.sort_by_key(|(_, rssi)| -rssi);
+    Ok(v.into_iter().map(|(r, _)| r).collect())
+}
+
+/// Advertisements of one receiver heard during one search, per address. A phone's address
+/// rotates (a Samsung that isn't on its Receive screen advertises in ~13 s windows; a OnePlus on
+/// it restarts its advertising every 10-30 s), so a send connects to the address heard last.
+#[derive(Debug, Default)]
+pub(crate) struct HeardAddresses {
+    heard: HashMap<Address, (BleReceiver, Instant)>,
+    failed: HashMap<Address, Instant>,
+}
+
+impl HeardAddresses {
+    pub(crate) fn heard(&mut self, r: BleReceiver, at: Instant) {
+        self.heard.insert(r.address, (r, at));
+    }
+
+    pub(crate) fn failed(&mut self, addr: Address, at: Instant) {
+        self.failed.insert(addr, at);
+    }
+
+    /// The address heard last, if within `max_age` of `now`. One that failed counts again only
+    /// once heard after the failure (a phone that kept its address).
+    pub(crate) fn pick(
+        &self,
+        now: Instant,
+        max_age: Option<Duration>,
+    ) -> Option<(BleReceiver, Instant)> {
+        self.heard
+            .values()
+            .filter(|(r, at)| self.failed.get(&r.address).is_none_or(|f| at > f))
+            .filter(|(_, at)| max_age.is_none_or(|m| now.saturating_duration_since(*at) <= m))
+            .max_by_key(|(_, at)| *at)
+            .cloned()
+    }
+}
+
+/// An advertisement older than this is taken for gone (an Android phone advertises several times
+/// a second; the duplicate-data filter reports each one).
+const HEARD_MAX_AGE: Duration = Duration::from_secs(5);
+
+/// Listens for the advertisements of the receiver with `endpoint_id` while alive. Only
+/// advertisements heard during the watch count, never addresses from BlueZ's cache.
+pub(crate) struct ReceiverWatch {
+    state: Arc<std::sync::Mutex<HeardAddresses>>,
+    notify: Arc<Notify>,
+    max_age: Option<Duration>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl ReceiverWatch {
+    pub(crate) async fn start(adapter: &Adapter, endpoint_id: [u8; 4]) -> Result<Self, anyhow::Error> {
+        let known: HashSet<Address> = adapter.device_addresses().await?.into_iter().collect();
+        // Without duplicate data BlueZ reports an advertisement only when its content changes, and
+        // a phone that keeps its address would never count as heard.
+        let filter = DiscoveryFilter {
+            transport: DiscoveryTransport::Le,
+            duplicate_data: true,
+            ..Default::default()
+        };
+        let max_age = match adapter.set_discovery_filter(filter).await {
+            Ok(()) => Some(HEARD_MAX_AGE),
+            Err(e) => {
+                warn!("{INNER_NAME}: no duplicate-data discovery filter ({e}); any advertisement age counts");
+                None
+            }
+        };
+        let mut events = adapter.discover_devices().await?;
+        let state = Arc::new(std::sync::Mutex::new(HeardAddresses::default()));
+        let notify = Arc::new(Notify::new());
+        let svc = Uuid::from_u16(QS_GATT_SERVICE);
+        let task = {
+            let (adapter, state, notify) = (adapter.clone(), state.clone(), notify.clone());
+            tokio::spawn(async move {
+                let heard = async |addr: Address| {
+                    let Ok(dev) = adapter.device(addr) else { return };
+                    if !matches!(dev.rssi().await, Ok(Some(_))) {
+                        return;
+                    }
+                    let Ok(Some(sd)) = dev.service_data().await else { return };
+                    let Some(r) = sd.get(&svc).and_then(|d| parse_receiver_advertisement(addr, d))
+                    else {
+                        return;
+                    };
+                    if r.endpoint_id == endpoint_id {
+                        if let Ok(mut s) = state.lock() {
+                            s.heard(r, Instant::now());
+                        }
+                        notify.notify_waiters();
+                    }
+                };
+                let mut changes = SelectAll::new();
+                loop {
+                    tokio::select! {
+                        ev = events.next() => match ev {
+                            Some(AdapterEvent::DeviceAdded(addr)) => {
+                                if let Ok(dev) = adapter.device(addr) {
+                                    if let Ok(e) = dev.events().await {
+                                        changes.push(e.map(move |e| (addr, e)));
+                                    }
+                                }
+                                // Devices from BlueZ's cache are listed first; a new one was just heard.
+                                if !known.contains(&addr) {
+                                    heard(addr).await;
+                                }
+                            }
+                            Some(_) => {}
+                            None => break,
+                        },
+                        Some((addr, DeviceEvent::PropertyChanged(p))) = changes.next(), if !changes.is_empty() => {
+                            if matches!(
+                                p,
+                                DeviceProperty::ServiceData(_)
+                                    | DeviceProperty::ManufacturerData(_)
+                                    | DeviceProperty::Rssi(_)
+                            ) {
+                                heard(addr).await;
+                            }
+                        }
+                    }
+                }
+            })
+        };
+        Ok(Self { state, notify, max_age, task })
+    }
+
+    /// Waits for an address to try: the one heard last (see `HeardAddresses::pick`).
+    pub(crate) async fn next(&self) -> (BleReceiver, Duration) {
+        loop {
+            let notified = self.notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let now = Instant::now();
+            let pick = self.state.lock().ok().and_then(|s| s.pick(now, self.max_age));
+            if let Some((r, at)) = pick {
+                return (r, now.saturating_duration_since(at));
+            }
+            // An address can also age out, so look again now and then.
+            let _ = tokio::time::timeout(Duration::from_millis(500), notified).await;
+        }
+    }
+
+    pub(crate) fn failed(&self, addr: Address) {
+        if let Ok(mut s) = self.state.lock() {
+            s.failed(addr, Instant::now());
+        }
+    }
+}
+
+impl Drop for ReceiverWatch {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 async fn find_weave_chars(dev: &Device) -> Result<(Characteristic, Characteristic), anyhow::Error> {
@@ -434,4 +585,69 @@ pub async fn weave_connect(adapter: &Adapter, addr: Address) -> Result<DuplexStr
     });
 
     Ok(or_side)
+}
+
+#[cfg(test)]
+mod heard_addresses_tests {
+    use std::time::{Duration, Instant};
+
+    use bluer::Address;
+
+    use super::{BleReceiver, HeardAddresses};
+
+    fn rx(last: u8) -> BleReceiver {
+        BleReceiver {
+            address: Address::new([0x40, 0, 0, 0, 0, last]),
+            endpoint_id: *b"ABCD",
+            name: None,
+            bt_mac: None,
+            psm: Some(128),
+        }
+    }
+
+    fn picked(h: &HeardAddresses, now: Instant, max_age: Option<Duration>) -> Option<u8> {
+        h.pick(now, max_age).map(|(r, _)| r.address.0[5])
+    }
+
+    #[test]
+    fn nothing_heard_nothing_picked() {
+        assert_eq!(picked(&HeardAddresses::default(), Instant::now(), None), None);
+    }
+
+    #[test]
+    fn address_heard_last_wins() {
+        let t = Instant::now();
+        let mut h = HeardAddresses::default();
+        h.heard(rx(1), t);
+        h.heard(rx(2), t + Duration::from_secs(1));
+        assert_eq!(picked(&h, t + Duration::from_secs(2), None), Some(2));
+        // The first address advertises again: it is the freshest now.
+        h.heard(rx(1), t + Duration::from_secs(3));
+        assert_eq!(picked(&h, t + Duration::from_secs(3), None), Some(1));
+    }
+
+    #[test]
+    fn failed_address_is_skipped_until_heard_again() {
+        let t = Instant::now();
+        let mut h = HeardAddresses::default();
+        h.heard(rx(1), t);
+        h.heard(rx(2), t + Duration::from_secs(1));
+        h.failed(rx(2).address, t + Duration::from_secs(2));
+        assert_eq!(picked(&h, t + Duration::from_secs(2), None), Some(1));
+        h.failed(rx(1).address, t + Duration::from_secs(3));
+        assert_eq!(picked(&h, t + Duration::from_secs(3), None), None);
+        h.heard(rx(2), t + Duration::from_secs(4));
+        assert_eq!(picked(&h, t + Duration::from_secs(4), None), Some(2));
+    }
+
+    #[test]
+    fn old_advertisements_age_out() {
+        let t = Instant::now();
+        let mut h = HeardAddresses::default();
+        h.heard(rx(1), t);
+        let max = Some(Duration::from_secs(5));
+        assert_eq!(picked(&h, t + Duration::from_secs(5), max), Some(1));
+        assert_eq!(picked(&h, t + Duration::from_secs(6), max), None);
+        assert_eq!(picked(&h, t + Duration::from_secs(6), None), Some(1));
+    }
 }

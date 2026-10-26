@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::anyhow;
 use rand::Rng;
+use tokio::io::DuplexStream;
 use tokio::sync::broadcast::Sender;
 use tokio_util::sync::CancellationToken;
 
@@ -15,6 +16,7 @@ use crate::hdl::{
     BleReceiver, MigratableStream, OutboundPayload, OutboundRequest, TransferState, TransportInfo,
     TransportMedium, TransportReason, l2cap_connect, weave_connect,
 };
+use crate::hdl::gatt_client::ReceiverWatch;
 use crate::utils::{DeviceType, RemoteDeviceInfo};
 
 /// A random endpoint id (4 characters from Nearby Connections' alphabet).
@@ -24,7 +26,8 @@ fn random_endpoint_id() -> [u8; 4] {
     std::array::from_fn(|_| ALPHA[rng.random_range(0..ALPHA.len())])
 }
 
-/// Send `files` to `receiver` (found with `discover_receivers`). Returns the final state:
+/// Send `files` to `receiver` (found with `discover_receivers`; only its endpoint id is used, the
+/// address comes from a fresh advertisement). Returns the final state:
 /// Finished, Rejected (declined on the phone), Cancelled (`ctk`) or Disconnected.
 pub async fn send_files_ble(
     adapter: &bluer::Adapter,
@@ -34,28 +37,11 @@ pub async fn send_files_ble(
     sender: Sender<ChannelMessage>,
     ctk: CancellationToken,
 ) -> Result<TransferState, anyhow::Error> {
-    // Bluetooth link: the receiver's L2CAP channel when it advertises one (faster, sets up
-    // sooner), else (or if that fails) its GATT/weave socket. QSD_BLE_L2CAP=0 forces weave.
-    let connect = async {
-        let l2cap = std::env::var("QSD_BLE_L2CAP").map(|v| v != "0").unwrap_or(true);
-        if l2cap && receiver.psm.is_some() {
-            match l2cap_connect(adapter, receiver).await {
-                Ok(s) => return Ok((s, true)),
-                Err(e) => warn!("L2CAP to the receiver failed ({e}); using GATT"),
-            }
-        }
-        weave_connect(adapter, receiver.address).await.map(|s| (s, false))
-    };
-    // Cap the whole link setup: when the phone's advertising set goes away under us (its address
-    // rotated), the steps below would otherwise wait for minutes in total.
+    // Bluetooth link to the address the receiver advertised last (its address rotates), retried
+    // on the next fresh one until CONNECT_DEADLINE.
+    let deadline = tokio::time::Instant::now() + CONNECT_DEADLINE;
     let (stream, over_l2cap) = tokio::select! {
-        s = connect => s?,
-        _ = tokio::time::sleep(CONNECT_DEADLINE) => {
-            return Err(anyhow!(
-                "no Bluetooth link to the receiver within {}s",
-                CONNECT_DEADLINE.as_secs()
-            ));
-        }
+        s = connect_fresh(adapter, receiver, deadline) => s?,
         _ = ctk.cancelled() => return Ok(TransferState::Cancelled),
     };
     // With the link up, the FastInit advertisement goes off until the send ends (see
@@ -146,9 +132,66 @@ pub async fn send_files_ble(
 /// drops the link on a 64 KB chunk); 16 KB measured 46 KB/s against 38 KB/s with Nearby's 1 KB.
 const L2CAP_CHUNK_SIZE: usize = 16 * 1024;
 
-/// Longest wait for a Bluetooth link to the receiver (L2CAP, then GATT/weave). A Pixel needs ~6 s;
-/// the L2CAP attempt alone can legitimately take ~20 s when it falls back.
-const CONNECT_DEADLINE: Duration = Duration::from_secs(40);
+/// Longest wait for a Bluetooth link to the receiver, from listening for its advertisement to the
+/// last attempt. A Pixel needs ~6 s; a Samsung that isn't on its Receive screen advertises in
+/// ~13 s windows every 30-40 s, so this leaves room for the next window.
+const CONNECT_DEADLINE: Duration = Duration::from_secs(60);
+
+/// Connects to the address `receiver` (by endpoint id) advertised last during this search; when an
+/// attempt fails (the phone moved to a new address), tries the next one heard, until `deadline`.
+async fn connect_fresh(
+    adapter: &bluer::Adapter,
+    receiver: &BleReceiver,
+    deadline: tokio::time::Instant,
+) -> Result<(DuplexStream, bool), anyhow::Error> {
+    let watch = ReceiverWatch::start(adapter, receiver.endpoint_id).await?;
+    let mut last_err = None;
+    loop {
+        let (rx, age) = match tokio::time::timeout_at(deadline, watch.next()).await {
+            Ok(c) => c,
+            Err(_) => break,
+        };
+        let addr = rx.address;
+        info!("ble link: trying {addr} (last advertisement {} ms ago)", age.as_millis());
+        let started = tokio::time::Instant::now();
+        match tokio::time::timeout_at(deadline, connect_once(adapter, &rx)).await {
+            Ok(Ok(s)) => {
+                info!("ble link: {addr} up in {} ms", started.elapsed().as_millis());
+                return Ok(s);
+            }
+            Ok(Err(e)) => {
+                info!("ble link: {addr} failed after {} ms: {e}", started.elapsed().as_millis());
+                watch.failed(addr);
+                last_err = Some(e);
+            }
+            Err(_) => {
+                info!("ble link: {addr} still connecting at the deadline");
+                break;
+            }
+        }
+    }
+    let why = match last_err {
+        Some(e) => format!("last error: {e}"),
+        None => "the receiver wasn't heard advertising".into(),
+    };
+    Err(anyhow!("no Bluetooth link to the receiver within {}s ({why})", CONNECT_DEADLINE.as_secs()))
+}
+
+/// One link attempt: the receiver's L2CAP channel when it advertises one (faster, sets up sooner),
+/// else (or if that fails) its GATT/weave socket. QSD_BLE_L2CAP=0 forces weave.
+async fn connect_once(
+    adapter: &bluer::Adapter,
+    receiver: &BleReceiver,
+) -> Result<(DuplexStream, bool), anyhow::Error> {
+    let l2cap = std::env::var("QSD_BLE_L2CAP").map(|v| v != "0").unwrap_or(true);
+    if l2cap && receiver.psm.is_some() {
+        match l2cap_connect(adapter, receiver).await {
+            Ok(s) => return Ok((s, true)),
+            Err(e) => warn!("L2CAP to the receiver failed ({e}); using GATT"),
+        }
+    }
+    weave_connect(adapter, receiver.address).await.map(|s| (s, false))
+}
 
 /// How long to hold the files after Accept for the receiver's upgrade offer.
 const UPGRADE_WAIT: Duration = Duration::from_secs(10);
