@@ -59,6 +59,9 @@ uuid = "1.15"
 [build-dependencies]
 prost-build = "0.13"
 
+[dev-dependencies]
+tokio = { version = "1.43", features = ["test-util"] }
+
 [features]
 default = ["experimental"]
 experimental = ["bluer"]
