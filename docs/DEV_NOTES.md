@@ -312,7 +312,40 @@ characteristics", LE connections timing out. Phone logs (adb logcat) explained i
   a toast, and BLE scan results older than 20 s turn SEND into SCAN AGAIN.
 
 Result: laptop → Nord4 over BLE L2CAP with no shared Wi-Fi, no pairing prompt. Not re-tested on a
-Pixel yet.
+Pixel yet. (The pause during scans and the "address that appeared last" rule were replaced on
+2026-10-26, below.)
+
+## 2026-10-26: sending over BLE to a Samsung Galaxy S23 Ultra
+
+S23 Ultra, Android 16, Google Play services 26.41.31, phone Wi-Fi off, phone NOT on its Receive
+screen (on Samsung, Quick Share's own screen and "Everyone" visibility leave Nearby in
+`BACKGROUND / ALL_CONTACTS`, advertising only the "fast" set, useless to the PC).
+
+- The S23 becomes a connectable receiver (`MIDGROUND / EVERYONE`, regular advertisement) only
+  while it hears our FastInit beacon (`Detected fast init state changed ... state=CLOSE`).
+- With the 2026-10-16 pause, SCAN switched the beacon off, the phone logged `state=LOST` in the
+  same second and went back to BACKGROUND: every scan found 0.
+- With the beacon always on (`main`) the S23 still loses it by itself: visible ~13 s every
+  30-40 s (16:56:58 CLOSE → 16:57:11 LOST, 16:57:41 CLOSE → 16:57:54 LOST). The scan at 16:57:06
+  found 07:4B:C8:47:F3:9E, SEND connected to it at 16:57:23, after it was dropped (16:57:11):
+  `own ATT bearer failed (LE connection timed out)`, then LINK LOST.
+- Phone → PC to the S23 asks to pair too (SMP Security Request after bluetoothd's GATT discovery
+  on the incoming link); the 2026-10-16 ATT guard only covers sending. Open.
+
+Changes:
+- Scans keep the FastInit beacon on; a send pauses it only once the link is up (L2CAP data
+  connection ready or weave connected), for the rest of the send and 2 minutes after
+  (`QSD_FASTINIT_SEND_PAUSE=0` keeps it on). The CLI (`send`, `devices`) runs the beacon too.
+- `send_files_ble` no longer trusts the scanned address: `ReceiverWatch` (gatt_client.rs) listens
+  with a duplicate-data discovery filter for advertisements of the same endpoint id, connects to
+  the address heard last (heard within 5 s, never one only in BlueZ's cache) and, when the
+  attempt fails, to the next fresh one, within `CONNECT_DEADLINE` (now 60 s, room for the S23's
+  next window). Each attempt logs `ble link: trying ADDR (last advertisement N ms ago)` and its
+  result. The GUI's re-scan before sending is gone.
+- The ATT guard is capped at 8 s, and dropping an `AttClient` now closes its socket (its reader
+  task held the socket and kept the LE link up).
+
+Not tested on a phone yet (S23, Nord4 with and without `QSD_FASTINIT_SEND_PAUSE=0`, Pixel).
 
 ## Plan
 
