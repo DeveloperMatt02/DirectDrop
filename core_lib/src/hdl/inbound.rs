@@ -299,6 +299,51 @@ mod inbound_cleanup_tests {
         std::fs::remove_dir(&dir).unwrap();
     }
 
+    /// The state updates the clients got.
+    fn reported_states(rx: &mut tokio::sync::broadcast::Receiver<ChannelMessage>) -> Vec<TransferState> {
+        let mut states = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            if let channel::Message::Client(MessageClient { state: Some(s), .. }) = m.msg {
+                states.push(s);
+            }
+        }
+        states
+    }
+
+    #[tokio::test]
+    async fn link_lost_mid_transfer_reports_disconnected() {
+        // What a BLE session sees when a notify fails: the bridge drops its end of the duplex.
+        let (mut ir, peer, tx, dir) = silent_session(TransferState::ReceivingFiles);
+        let mut rx = tx.subscribe();
+        drop(peer);
+
+        let e = run_until_error(&mut ir).await;
+        ir.report_disconnected(&e);
+
+        assert_eq!(reported_states(&mut rx), vec![TransferState::Disconnected]);
+        assert!(!dir.join("partial.bin").exists());
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn nothing_reported_when_the_end_was_already_shown() {
+        for (state, e) in [
+            (TransferState::Cancelled, anyhow!(crate::errors::AppError::NotAnError)),
+            (TransferState::Finished, anyhow!("eof")),
+            (TransferState::Initial, anyhow!("eof")),
+        ] {
+            let (ir, dir) = session_with_state(state);
+            let mut rx = ir.sender.subscribe();
+
+            ir.report_disconnected(&e);
+
+            assert!(reported_states(&mut rx).is_empty());
+            drop(ir);
+            let _ = std::fs::remove_file(dir.join("partial.bin"));
+            std::fs::remove_dir(&dir).unwrap();
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn cancel_on_a_stuck_link_still_closes_locally() {
         let (tx, _) = tokio::sync::broadcast::channel(8);
@@ -523,6 +568,26 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
             #[cfg(all(feature = "experimental", target_os = "linux"))]
             hotspot_task: None,
         }
+    }
+
+    /// Called by the session loops once handle() failed with `e`: tells the clients the transfer
+    /// is over, unless it already said so (decline, cancel: NotAnError), finished, or never got
+    /// past the first frame (nothing was shown).
+    pub fn report_disconnected(&self, e: &anyhow::Error) {
+        if matches!(e.downcast_ref(), Some(crate::errors::AppError::NotAnError))
+            || matches!(self.state.state, TransferState::Initial | TransferState::Finished)
+        {
+            return;
+        }
+        let _ = self.sender.send(ChannelMessage {
+            id: self.state.id.clone(),
+            msg: channel::Message::Client(MessageClient {
+                kind: TransferKind::Inbound,
+                state: Some(TransferState::Disconnected),
+                metadata: Default::default(),
+                transport: self.state.transport.clone(),
+            }),
+        });
     }
 
     /// Enable Wi-Fi bandwidth upgrade for this (BLE) session.

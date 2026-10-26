@@ -63,7 +63,6 @@ impl TcpServer {
                     match r {
                         Ok((socket, remote_addr)) => {
                             trace!("{INNER_NAME}: new client: {remote_addr}");
-                            let esender = self.sender.clone();
                             let csender = self.sender.clone();
 
                             tokio::spawn(async move {
@@ -92,17 +91,7 @@ impl TcpServer {
                                                     break;
                                                 }
 
-                                                if ir.state.state != TransferState::Finished {
-                                                    let _ = esender.send(ChannelMessage {
-                                                        id: remote_addr.to_string(),
-                                                        msg: channel::Message::Client(MessageClient {
-                                                            kind: TransferKind::Inbound,
-                                                            state: Some(TransferState::Disconnected),
-                                                            metadata: Default::default(),
-                                                            transport: ir.state.transport.clone(),
-                                                        }),
-                                                    });
-                                                }
+                                                ir.report_disconnected(&e);
                                                 error!("{INNER_NAME}: error while handling client: {e} ({:?})", ir.state.state);
                                                 break;
                                             }

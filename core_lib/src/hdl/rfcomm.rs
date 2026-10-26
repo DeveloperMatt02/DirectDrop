@@ -115,6 +115,7 @@ async fn serve(
             if !matches!(e.downcast_ref(), Some(AppError::NotAnError)) {
                 debug!("{INNER_NAME}: {id}: inbound ended: {e}");
             }
+            ir.report_disconnected(&e);
             break;
         }
         // Once the encrypted connection is up, move the payload to a faster medium.
