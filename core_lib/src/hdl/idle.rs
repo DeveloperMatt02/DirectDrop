@@ -10,6 +10,9 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// How long a session may go without moving a byte before it is considered dead.
 pub(crate) const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a cancelled session waits to tell the peer before it closes anyway.
+pub(crate) const DISCONNECT_GRACE: Duration = Duration::from_secs(2);
+
 fn stalled(what: &str) -> anyhow::Error {
     anyhow!("{what}: no progress for {}s", IDLE_TIMEOUT.as_secs())
 }

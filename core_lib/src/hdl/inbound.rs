@@ -19,7 +19,7 @@ use tokio::net::TcpStream;
 use tokio::sync::broadcast::{Receiver, Sender};
 
 use super::{
-    IDLE_TIMEOUT, InnerState, TransferState, TransportInfo, TransportMedium, read_exact_or_stall,
+    DISCONNECT_GRACE, IDLE_TIMEOUT, InnerState, TransferState, TransportInfo, TransportMedium, read_exact_or_stall,
     write_all_or_stall,
 };
 use crate::channel::{self, ChannelMessage, MessageClient, TransferAction, TransferKind};
@@ -296,6 +296,34 @@ mod inbound_cleanup_tests {
         run_until_error(&mut ir).await;
 
         assert_eq!(start.elapsed(), IDLE_TIMEOUT);
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancel_on_a_stuck_link_still_closes_locally() {
+        let (tx, _) = tokio::sync::broadcast::channel(8);
+        // The peer never reads and the link holds one byte: the disconnection frame can't go out.
+        let (sock, _peer) = tokio::io::duplex(1);
+        let mut ir = InboundRequest::new(sock, "test".to_string(), tx.clone());
+        ir.state.state = TransferState::ReceivingFiles;
+        ir.state.encryption_done = false;
+        let dir = fresh_temp_dir();
+        let (id, info) = entry(&dir, "partial.bin", 3, true);
+        ir.state.transferred_files.insert(id, info);
+        tx.send(ChannelMessage {
+            id: "test".into(),
+            msg: channel::Message::Lib { action: TransferAction::TransferCancel },
+        })
+        .unwrap();
+        let start = tokio::time::Instant::now();
+
+        let e = ir.handle().await.unwrap_err();
+
+        assert!(matches!(e.downcast_ref(), Some(crate::errors::AppError::NotAnError)));
+        // Not the IDLE_TIMEOUT write stall: the grace is what ended the wait.
+        assert!((DISCONNECT_GRACE..DISCONNECT_GRACE + Duration::from_secs(1)).contains(&start.elapsed()));
+        assert_eq!(ir.state.state, TransferState::Cancelled);
+        assert!(!dir.join("partial.bin").exists());
         std::fs::remove_dir(&dir).unwrap();
     }
 }
@@ -752,7 +780,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                                         },
                                         true,
                                     ).await;
-                                    self.disconnection().await?;
+                                    self.disconnection_best_effort().await;
                                     return Err(anyhow!(crate::errors::AppError::NotAnError));
                                 },
                             }
@@ -1767,6 +1795,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
         }
 
         Ok(())
+    }
+
+    /// Tell the peer we are leaving, without waiting on a stuck link: the session ends locally
+    /// (state, partial files) whether or not the frame goes out.
+    async fn disconnection_best_effort(&mut self) {
+        match tokio::time::timeout(DISCONNECT_GRACE, self.disconnection()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => debug!("disconnection frame not sent: {e}"),
+            Err(_) => debug!("disconnection frame not sent within {DISCONNECT_GRACE:?}"),
+        }
     }
 
     async fn disconnection(&mut self) -> Result<(), anyhow::Error> {
