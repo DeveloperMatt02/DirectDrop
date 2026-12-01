@@ -1,7 +1,7 @@
-use std::collections::HashMap;
-use std::fs::File;
+use std::collections::{HashMap, HashSet};
+use std::fs::{File, OpenOptions};
 use std::os::unix::fs::FileExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, anyhow};
@@ -69,6 +69,196 @@ mod dest_name_tests {
             dest_file_name("data.tmp", "application/octet-stream"),
             "data.tmp"
         );
+    }
+}
+
+#[cfg(test)]
+mod received_file_name_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn fresh_temp_dir() -> PathBuf {
+        static N: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "rqs-inbound-names-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn sender_names_cannot_leave_the_download_folder() {
+        for (sent, expected) in [
+            ("../../.bashrc", "bashrc"),
+            ("../../../.config/autostart/x.desktop", "x.desktop"),
+            ("/etc/passwd", "passwd"),
+            ("/home/user/.ssh/authorized_keys", "authorized_keys"),
+            ("a/b/c.txt", "c.txt"),
+            ("..\\..\\win.txt", "win.txt"),
+            ("..", FALLBACK_FILE_NAME),
+            (".", FALLBACK_FILE_NAME),
+            ("", FALLBACK_FILE_NAME),
+            ("dir/", FALLBACK_FILE_NAME),
+            ("   ", FALLBACK_FILE_NAME),
+            ("na\0me\n.txt", "name.txt"),
+            ("photo.jpg", "photo.jpg"),
+            ("Ricevuta 12 novembre.pdf", "Ricevuta 12 novembre.pdf"),
+            ("фото.jpg", "фото.jpg"),
+        ] {
+            assert_eq!(sanitize_file_name(sent), expected, "sent {sent:?}");
+        }
+    }
+
+    #[test]
+    fn long_names_are_cut_on_a_char_boundary_keeping_the_extension() {
+        let long = format!("{}.pdf", "é".repeat(300));
+        let cut = sanitize_file_name(&long);
+        assert!(cut.len() <= MAX_FILE_NAME_BYTES, "{} bytes", cut.len());
+        assert!(cut.ends_with(".pdf"));
+        assert!(cut.starts_with('é'));
+    }
+
+    #[test]
+    fn destinations_stay_in_the_folder_and_do_not_collide() {
+        let dir = fresh_temp_dir();
+        std::fs::write(dir.join("dup.txt"), b"already here").unwrap();
+        let mut taken = HashSet::new();
+        let mut got = Vec::new();
+        for name in ["../../escape.txt", "/abs/evil.txt", "dup.txt", "dup.txt", "..", ""] {
+            let dest = plan_destination(&dir, name, "text/plain", &taken).unwrap();
+            assert_eq!(dest.parent(), Some(dir.as_path()), "{name:?} -> {dest:?}");
+            assert!(taken.insert(dest.clone()), "{name:?} reused {dest:?}");
+            got.push(dest.file_name().unwrap().to_string_lossy().to_string());
+        }
+        assert_eq!(got[0], "escape.txt");
+        assert_eq!(got[1], "evil.txt");
+        assert_eq!(got[2], "dup (1).txt");
+        assert_eq!(got[3], "dup (2).txt");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_dangling_symlink_counts_as_taken() {
+        let dir = fresh_temp_dir();
+        std::os::unix::fs::symlink(dir.join("nowhere"), dir.join("link.txt")).unwrap();
+        let dest = plan_destination(&dir, "link.txt", "", &HashSet::new()).unwrap();
+        assert_eq!(dest, dir.join("link (1).txt"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn accept_never_overwrites_a_file_that_appeared_meanwhile() {
+        let dir = fresh_temp_dir();
+        let planned = plan_destination(&dir, "report.pdf", "", &HashSet::new()).unwrap();
+        // Created by someone else between the consent prompt and Accept.
+        std::fs::write(&planned, b"keep me").unwrap();
+
+        let (path, _file) = create_received_file(&planned, &HashSet::new()).unwrap();
+
+        assert_eq!(path, dir.join("report (1).pdf"));
+        assert_eq!(std::fs::read(&planned).unwrap(), b"keep me");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn accept_does_not_follow_a_planted_symlink() {
+        let dir = fresh_temp_dir();
+        let outside = fresh_temp_dir().join("target.txt");
+        std::fs::write(&outside, b"outside").unwrap();
+        let planned = dir.join("x.txt");
+        std::os::unix::fs::symlink(&outside, &planned).unwrap();
+
+        let (path, _file) = create_received_file(&planned, &HashSet::new()).unwrap();
+
+        assert_eq!(path, dir.join("x (1).txt"));
+        assert_eq!(std::fs::read(&outside).unwrap(), b"outside");
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(outside.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn rename_at_accept_updates_the_announced_names() {
+        let mut meta = Some(TransferMetadata {
+            id: "t".into(),
+            source: None,
+            pin_code: None,
+            payload_kind: TransferPayloadKind::Files,
+            payload_preview: None,
+            payload: Some(TransferPayload::Files(vec!["a.txt".into(), "b.txt".into()])),
+            total_bytes: 0,
+            ack_bytes: 0,
+        });
+        rename_announced_file(&mut meta, Path::new("/d/b.txt"), Path::new("/d/b (1).txt"));
+        match meta.unwrap().payload {
+            Some(TransferPayload::Files(names)) => assert_eq!(names, ["a.txt", "b (1).txt"]),
+            other => panic!("unexpected payload {other:?}"),
+        }
+    }
+
+    /// The whole introduction path, as a malicious sender would drive it.
+    #[tokio::test]
+    async fn introduction_with_hostile_names_plans_files_inside_the_folder() {
+        let dir = fresh_temp_dir();
+        *crate::CUSTOM_DOWNLOAD.write().unwrap() = Some(dir.clone());
+
+        let names = ["../../escape.txt", "/etc/passwd", "a/b.txt", "..", "", "same.txt", "same.txt"];
+        let v1 = sharing_nearby::V1Frame {
+            r#type: Some(sharing_nearby::v1_frame::FrameType::Introduction.into()),
+            introduction: Some(sharing_nearby::IntroductionFrame {
+                file_metadata: names
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| sharing_nearby::FileMetadata {
+                        name: Some(n.to_string()),
+                        payload_id: Some(i as i64 + 1),
+                        size: Some(4),
+                        mime_type: Some("text/plain".into()),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let (tx, _) = tokio::sync::broadcast::channel(8);
+        let (sock, _) = tokio::io::duplex(1024);
+        let mut ir = InboundRequest::new(sock, "test".to_string(), tx);
+
+        ir.process_introduction(&v1).await.unwrap();
+        *crate::CUSTOM_DOWNLOAD.write().unwrap() = None;
+
+        let urls: HashSet<PathBuf> =
+            ir.state.transferred_files.values().map(|f| f.file_url.clone()).collect();
+        assert_eq!(urls.len(), names.len(), "every file gets its own destination");
+        for url in &urls {
+            assert_eq!(url.parent(), Some(dir.as_path()), "{url:?}");
+        }
+        assert!(ir.state.transferred_files.values().all(|f| f.file.is_none()), "nothing opened before Accept");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing written before Accept");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn negative_file_size_is_rejected() {
+        let v1 = sharing_nearby::V1Frame {
+            r#type: Some(sharing_nearby::v1_frame::FrameType::Introduction.into()),
+            introduction: Some(sharing_nearby::IntroductionFrame {
+                file_metadata: vec![sharing_nearby::FileMetadata {
+                    name: Some("x.bin".into()),
+                    payload_id: Some(1),
+                    size: Some(-1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let (tx, _) = tokio::sync::broadcast::channel(8);
+        let (sock, _) = tokio::io::duplex(1024);
+        let mut ir = InboundRequest::new(sock, "test".to_string(), tx);
+        assert!(ir.process_introduction(&v1).await.is_err());
     }
 }
 
@@ -228,6 +418,135 @@ fn dest_file_name(name: &str, mime_type: &str) -> String {
     match mime_guess::get_mime_extensions_str(mime_type).and_then(|exts| exts.first()) {
         Some(good) => path.with_extension(good).to_string_lossy().into_owned(),
         None => name.to_string(),
+    }
+}
+
+/// Longest name (in bytes) we give a received file: filesystems cap a name at 255 bytes and the
+/// " (n)" conflict suffix needs room.
+const MAX_FILE_NAME_BYTES: usize = 200;
+/// Name used when nothing usable is left of the sender's name.
+const FALLBACK_FILE_NAME: &str = "received-file";
+
+/// The sender picks the names of the files we write, so they are untrusted input: keep only the
+/// last path component (either separator), drop control characters and leading dots (so no `.`,
+/// `..` or hidden files), and cap the length. The result is one plain, non-empty file name, so a
+/// received file can only land directly inside the download folder.
+fn sanitize_file_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let cleaned: String = last.chars().filter(|c| !c.is_control()).collect();
+    let cleaned = cleaned.trim().trim_start_matches('.').trim();
+    if cleaned.is_empty() {
+        return FALLBACK_FILE_NAME.to_string();
+    }
+    truncate_file_name(cleaned, MAX_FILE_NAME_BYTES)
+}
+
+/// Cut `name` to at most `max` bytes on a character boundary, keeping a short extension.
+fn truncate_file_name(name: &str, max: usize) -> String {
+    if name.len() <= max {
+        return name.to_string();
+    }
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|e| e.len() < 16)
+        .map(|e| format!(".{e}"))
+        .unwrap_or_default();
+    let stem_part = &name[..name.len() - ext.len()];
+    let mut stem = String::new();
+    for c in stem_part.chars() {
+        if stem.len() + c.len_utf8() + ext.len() > max {
+            break;
+        }
+        stem.push(c);
+    }
+    format!("{stem}{ext}")
+}
+
+/// A path that exists in any form, including a dangling symlink.
+fn path_taken(path: &Path, taken: &HashSet<PathBuf>) -> bool {
+    taken.contains(path) || std::fs::symlink_metadata(path).is_ok()
+}
+
+/// `dir/name`, or else `dir/stem (n).ext` with the first `n` free on disk and not in `taken`
+/// (the other files of the same transfer, which don't exist on disk until Accept).
+fn unique_destination(dir: &Path, name: &str, taken: &HashSet<PathBuf>) -> PathBuf {
+    let candidate = dir.join(name);
+    if !path_taken(&candidate, taken) {
+        return candidate;
+    }
+    let p = Path::new(name);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+    let ext = p.extension().and_then(|e| e.to_str());
+    let mut counter: u64 = 1;
+    loop {
+        let numbered = match ext {
+            Some(e) => format!("{stem} ({counter}).{e}"),
+            None => format!("{stem} ({counter})"),
+        };
+        let candidate = dir.join(numbered);
+        if !path_taken(&candidate, taken) {
+            return candidate;
+        }
+        counter += 1;
+    }
+}
+
+/// Where each announced file will be written: a sanitized name directly inside `dir`, unique
+/// among existing files and among the other files of this transfer.
+fn plan_destination(
+    dir: &Path,
+    sender_name: &str,
+    mime_type: &str,
+    taken: &HashSet<PathBuf>,
+) -> Result<PathBuf, anyhow::Error> {
+    let resolved_name = dest_file_name(&sanitize_file_name(sender_name), mime_type);
+    let dest = unique_destination(dir, &resolved_name, taken);
+    // Defence in depth: whatever the name was, the file must sit directly in `dir`.
+    let single_component = matches!(
+        dest.strip_prefix(dir).ok().map(|rel| rel.components().collect::<Vec<_>>()).as_deref(),
+        Some([std::path::Component::Normal(_)])
+    );
+    if !single_component {
+        return Err(anyhow!("Refusing file name {sender_name:?}: it would leave the download folder"));
+    }
+    Ok(dest)
+}
+
+/// Create a received file without ever replacing anything (O_EXCL, which also refuses a symlink
+/// planted at that name). If the name was taken while the user was deciding, use the next free
+/// " (n)" name instead. Returns the path actually created.
+fn create_received_file(path: &Path, taken: &HashSet<PathBuf>) -> std::io::Result<(PathBuf, File)> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("received file has no parent folder"))?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| std::io::Error::other("received file has no valid name"))?;
+    let mut candidate = path.to_path_buf();
+    for _ in 0..100 {
+        match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(file) => return Ok((candidate, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                candidate = unique_destination(dir, name, taken);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::other(format!("no free name for {name}")))
+}
+
+/// Keep the file names shown to the user in step with a file renamed at Accept.
+fn rename_announced_file(metadata: &mut Option<TransferMetadata>, old: &Path, new: &Path) {
+    let (Some(old), Some(new)) = (old.file_name(), new.file_name()) else {
+        return;
+    };
+    let (old, new) = (old.to_string_lossy(), new.to_string_lossy());
+    if let Some(TransferPayload::Files(names)) = metadata.as_mut().and_then(|m| m.payload.as_mut()) {
+        if let Some(n) = names.iter_mut().find(|n| **n == old) {
+            *n = new.into_owned();
+        }
     }
 }
 
@@ -1102,7 +1421,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                         info!("Processing PayloadType::Bytes");
                         let payload_id = header.id();
 
-                        if header.total_size() > SANE_FRAME_LENGTH.into() {
+                        if header.total_size() < 0 || header.total_size() > SANE_FRAME_LENGTH.into() {
                             self.state.payload_buffers.remove(&payload_id);
                             return Err(anyhow!(
                                 "Payload too large: {} bytes",
@@ -1277,10 +1596,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                         }
 
                         if !chunk.body().is_empty() {
+                            // The file only exists once the user accepted: data before that is
+                            // a protocol violation, not something to write (or panic on).
                             file_internal
                                 .file
                                 .as_ref()
-                                .unwrap()
+                                .ok_or_else(|| {
+                                    anyhow!("File payload {payload_id} sent before the transfer was accepted")
+                                })?
                                 .write_all_at(chunk.body(), current_offset as u64)?;
                             file_internal.bytes_transferred += chunk_size as i64;
 
@@ -1464,54 +1787,21 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
             trace!("process_introduction: handling file_metadata");
             let mut files_name = Vec::with_capacity(introduction.file_metadata.len());
             let mut total_bytes: u64 = 0;
+            let download_dir = get_download_dir();
+            // Destinations already given to earlier files of this transfer (not on disk yet).
+            let mut taken = HashSet::new();
 
             for file in &introduction.file_metadata {
-                let resolved_name = dest_file_name(file.name(), file.mime_type());
-                info!("File name: {} (as {})", file.name(), resolved_name);
-
-                let mut dest = get_download_dir();
-                dest.push(&resolved_name);
-
-                info!("Destination: {:?}", dest);
-                if dest.exists() {
-                    let mut counter = 1;
-                    dest.pop();
-
-                    loop {
-                        // How name conflict resolution happens in most software,
-                        // lorem.txt
-                        // lorem (1).txt
-                        // ...
-                        let incremented_file_path = {
-                            let file_path = PathBuf::from(&resolved_name);
-
-                            let incremented_file_stem = format!(
-                                "{} ({counter})",
-                                file_path
-                                    .file_stem()
-                                    .and_then(|it| it.to_str())
-                                    .expect("Must be UTF-8 since Path is derived from String"),
-                            );
-
-                            let incremented_file_path =
-                                file_path.with_file_name(incremented_file_stem);
-
-                            file_path
-                                .extension()
-                                .map(|it| incremented_file_path.with_extension(it))
-                                .unwrap_or_else(|| incremented_file_path)
-                        };
-
-                        dest.push(incremented_file_path);
-                        if !dest.exists() {
-                            break;
-                        }
-                        dest.pop();
-                        counter += 1;
-                    }
-
-                    info!("New destination: {:?}", dest);
+                if file.size() < 0 {
+                    return Err(anyhow!(
+                        "File payload {} announced a negative size",
+                        file.payload_id()
+                    ));
                 }
+                // Name conflicts resolve the usual way: lorem.txt, lorem (1).txt, ...
+                let dest = plan_destination(&download_dir, file.name(), file.mime_type(), &taken)?;
+                info!("File name: {:?} -> destination {:?}", file.name(), dest);
+                taken.insert(dest.clone());
 
                 let info = InternalFileInfo {
                     payload_id: file.payload_id(),
@@ -1526,7 +1816,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                     .file_url
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| resolved_name.clone());
+                    .unwrap_or_else(|| FALLBACK_FILE_NAME.to_string());
                 self.state.transferred_files.insert(file.payload_id(), info);
                 files_name.push(written_name);
             }
@@ -1670,12 +1960,26 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
 
     async fn accept_transfer(&mut self) -> Result<(), anyhow::Error> {
         let ids: Vec<i64> = self.state.transferred_files.keys().cloned().collect();
+        let mut taken: HashSet<PathBuf> = self
+            .state
+            .transferred_files
+            .values()
+            .map(|f| f.file_url.clone())
+            .collect();
 
         for id in ids {
             let mfi = self.state.transferred_files.get_mut(&id).unwrap();
 
-            let file = File::create(&mfi.file_url)?;
-            info!("Created file: {:?}", &file);
+            // Never truncate an existing file: one may have appeared under this name while the
+            // user was deciding (or a symlink planted there). Take the next free name instead.
+            let (path, file) = create_received_file(&mfi.file_url, &taken)?;
+            info!("Created file: {:?}", path);
+            if path != mfi.file_url {
+                info!("{:?} appeared while waiting for consent; writing {:?}", mfi.file_url, path);
+                rename_announced_file(&mut self.state.transfer_metadata, &mfi.file_url, &path);
+                mfi.file_url = path.clone();
+                taken.insert(path);
+            }
             mfi.file = Some(file);
         }
 
