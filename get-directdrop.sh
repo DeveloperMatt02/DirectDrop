@@ -6,7 +6,7 @@
 # Installs the matching build from the latest DeveloperMatt02/DirectDrop release (x86_64 only for
 # now):
 #   GUI (default): .rpm via dnf/yum on Fedora/RHEL, .deb via apt-get on Debian/Ubuntu, .AppImage
-#     into ~/.local/bin everywhere else. Then, unless declined, the Wi-Fi Direct helpers from the
+#     into ~/.local/bin everywhere else. Then, if you accept (default no), the Wi-Fi Direct helpers from the
 #     CLI tarball (`make install-helpers`: two root helpers started on demand, their polkit rule,
 #     a NetworkManager drop-in and a unit that keeps Bluetooth connectable). Without them the GUI
 #     still works, over Bluetooth (slow) or the Wi-Fi network both devices are on.
@@ -267,6 +267,8 @@ start_daemon() {
   fi
 }
 
+# Opt-in for now: the helpers add root services and a polkit rule, and the desktop app + helpers
+# path still needs wider testing. DIRECTDROP_HELPERS=yes installs them without asking.
 want_helpers() {
   case $HELPERS in
     yes|1|true) return 0 ;;
@@ -274,10 +276,10 @@ want_helpers() {
   esac
   case $(ask "
 Also install the Wi-Fi Direct helpers? They run as root on demand and let a phone that is not on
-your Wi-Fi send at Wi-Fi speed; without them those transfers use Bluetooth (slow). [Y/n]: ") in
-    n|N|no|No|NO) return 1 ;;
+your Wi-Fi send at Wi-Fi speed; without them those transfers use Bluetooth (slow). [y/N]: ") in
+    y|Y|yes|Yes|YES) return 0 ;;
   esac
-  return 0
+  return 1
 }
 
 if [ "$EDITION" = cli ]; then

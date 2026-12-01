@@ -33,7 +33,7 @@ CARGOFLAGS ?= --release --locked
 BIN ?= $(firstword $(wildcard quickshare-direct) core_lib/target/release/quickshare-direct)
 PKG := packaging/linux
 
-.PHONY: all build install install-helpers uninstall clean
+.PHONY: all build check-bin install install-helpers uninstall clean
 
 all: build
 
@@ -45,8 +45,11 @@ define install_subst
 	sed -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g' $(1) > $(2)
 endef
 
-install: install-helpers
+# Checked before install-helpers so a missing build installs nothing.
+check-bin:
 	@test -x $(BIN) || { echo "run 'make' first"; exit 1; }
+
+install: check-bin install-helpers
 	install -Dm755 $(BIN) $(DESTDIR)$(BINDIR)/quickshare-direct
 	install -d $(DESTDIR)$(SYSTEMDUSERUNITDIR)
 	$(call install_subst,$(PKG)/systemd/quickshare-direct.service,$(DESTDIR)$(SYSTEMDUSERUNITDIR)/quickshare-direct.service)
