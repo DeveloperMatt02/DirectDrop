@@ -992,7 +992,7 @@ dependencies = [
 
 [[package]]
 name = "directdrop"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "anyhow",
  "ashpd",
