@@ -104,12 +104,12 @@ jobs:
           tagName: ${{ steps.tag.outputs.name }}
           releaseName: DirectDrop ${{ steps.tag.outputs.name }}
           releaseBody: |-
-            DirectDrop desktop GUI (Tauri) + headless CLI daemon.
+            DirectDrop desktop GUI (Tauri) + headless CLI daemon. Release notes: `docs/release-notes/` in the repository.
 
-            - `.deb` / `.rpm` / `.AppImage`: GUI bundles built by Tauri.
-            - `directdrop-cli-linux-x86_64.tar.gz`: `quickshare-direct` daemon binary + `packaging/` + `install.sh` + `Makefile` (install: `tar xzf ... && sudo make install`; uninstall: `sudo make uninstall` or `install.sh --uninstall`).
+            - `.deb` / `.rpm` / `.AppImage`: GUI bundles built by Tauri (x86_64).
+            - `directdrop-cli-linux-x86_64.tar.gz`: `quickshare-direct` daemon binary + `packaging/` + `Makefile`. In the extracted `directdrop-cli/`: `sudo make install` (daemon + Wi-Fi helpers) or `sudo make install-helpers` (only the Wi-Fi Direct helpers, for the GUI); remove with `sudo make uninstall`.
 
-            Quick install: `curl -fsSL https://raw.githubusercontent.com/DeveloperMatt02/DirectDrop/main/get-directdrop.sh | bash`
+            Quick install (GUI, then optionally the Wi-Fi Direct helpers): `curl -fsSL https://raw.githubusercontent.com/DeveloperMatt02/DirectDrop/main/get-directdrop.sh | bash`
           releaseDraft: ${{ steps.tag.outputs.draft }}
           prerelease: false
 
@@ -123,7 +123,7 @@ jobs:
           rm -rf dist-cli directdrop-cli-linux-x86_64.tar.gz
           mkdir -p dist-cli/directdrop-cli
           cp core_lib/target/release/quickshare-direct dist-cli/directdrop-cli/
-          cp install.sh Makefile LICENSE VERSION dist-cli/directdrop-cli/
+          cp Makefile LICENSE VERSION dist-cli/directdrop-cli/
           cp -r packaging dist-cli/directdrop-cli/
           tar -czf directdrop-cli-linux-x86_64.tar.gz -C dist-cli directdrop-cli
 
