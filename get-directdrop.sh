@@ -3,19 +3,21 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/DeveloperMatt02/DirectDrop/main/get-directdrop.sh | bash
 #
-# Detects the distribution and CPU and installs the matching bundle from the
-# latest DeveloperMatt02/DirectDrop release: .rpm via dnf/yum on Fedora/RHEL,
-# .deb via apt-get on Debian/Ubuntu, .AppImage into ~/.local/bin everywhere
-# else. Prefers the DirectDrop GUI build; falls back to the quickshare-direct
-# daemon package (same project; shipped by the qsd-v* daemon releases until
-# a v*.*.* tag publishes the GUI bundles). When a GUI bundle is installed,
-# the headless daemon is disabled: the GUI embeds its own receiver and two
-# receivers would advertise the same device twice and fight over the
-# per-user Wi-Fi helpers.
+# Installs the matching build from the latest DeveloperMatt02/DirectDrop release (x86_64 only for
+# now):
+#   GUI (default): .rpm via dnf/yum on Fedora/RHEL, .deb via apt-get on Debian/Ubuntu, .AppImage
+#     into ~/.local/bin everywhere else. Then, unless declined, the Wi-Fi Direct helpers from the
+#     CLI tarball (`make install-helpers`: two root helpers started on demand, their polkit rule,
+#     a NetworkManager drop-in and a unit that keeps Bluetooth connectable). Without them the GUI
+#     still works, over Bluetooth (slow) or the Wi-Fi network both devices are on.
+#   CLI: the headless quickshare-direct daemon from the same tarball (`make install`), started
+#     for the current user.
+# The GUI embeds its own receiver, so installing it disables the daemon: two receivers would
+# advertise the same device twice and fight over the per-user Wi-Fi helpers.
 #
-# Edition: --gui / --cli / --auto (default), or DIRECTDROP_EDITION env.
-# Without either and with a terminal attached, the edition is asked
-# interactively (prompt reads /dev/tty, so `curl | bash` is safe).
+# Options: --gui / --cli (default: asked when a terminal is attached, else GUI), --no-helpers.
+# Environment: DIRECTDROP_EDITION=gui|cli|auto, DIRECTDROP_HELPERS=yes|no.
+# Prompts read /dev/tty, so `curl | bash` is safe.
 set -eu
 
 REPO=DeveloperMatt02/DirectDrop
@@ -26,24 +28,26 @@ die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<USAGE
-Usage: $0 [--gui|--cli|--auto] [-h|--help]
+Usage: $0 [--gui|--cli] [--no-helpers] [-h|--help]
 
-Installs DirectDrop from the latest GitHub release.
-  --gui    desktop GUI only (fails if the release has no GUI bundle yet)
-  --cli    headless quickshare-direct daemon only
-  --auto   GUI if available, else the daemon (default)
-Env DIRECTDROP_EDITION=gui|cli|auto overrides the default; flags win over
-env. With none given and a terminal attached, the edition is asked
-(piped stdin is safe: the prompt uses /dev/tty).
+Installs DirectDrop from the latest GitHub release (x86_64).
+  --gui          desktop app (default)
+  --cli          headless quickshare-direct daemon instead of the desktop app
+  --auto         ask (when a terminal is attached), else the desktop app
+  --no-helpers   with the desktop app: skip the Wi-Fi Direct helpers (root)
+Env DIRECTDROP_EDITION=gui|cli|auto and DIRECTDROP_HELPERS=yes|no do the same;
+flags win over env. Prompts read /dev/tty, so piping into bash is safe.
 USAGE
 }
 
 EDITION_FLAG=
+HELPERS=${DIRECTDROP_HELPERS:-ask}
 for arg in "$@"; do
   case $arg in
     --gui) EDITION_FLAG=gui ;;
     --cli) EDITION_FLAG=cli ;;
     --auto) EDITION_FLAG=auto ;;
+    --no-helpers) HELPERS=no ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option '$arg' (see --help)" ;;
   esac
@@ -52,8 +56,7 @@ done
 [ "$(uname -s)" = Linux ] || die "Linux only"
 case $(uname -m) in
   x86_64 | amd64) ARCH=x86_64 DEB_ARCH=amd64 ;;
-  aarch64 | arm64) ARCH=aarch64 DEB_ARCH=arm64 ;;
-  *) die "unsupported CPU architecture $(uname -m) (this installer ships x86_64 and aarch64 builds)" ;;
+  *) die "DirectDrop release builds are x86_64 only for now (this machine: $(uname -m)); build from source: https://github.com/$REPO#build-from-source" ;;
 esac
 
 EDITION=${EDITION_FLAG:-${DIRECTDROP_EDITION:-auto}}
@@ -61,22 +64,40 @@ case $EDITION in
   auto|gui|cli) ;;
   *) die "DIRECTDROP_EDITION must be gui, cli or auto (got '$EDITION')" ;;
 esac
-if [ "$EDITION" = auto ] && [ -c /dev/tty ]; then
-  printf '\nInstall which edition?\n  1) Automatic: GUI if available, else daemon (default)\n  2) GUI only\n  3) CLI daemon only\nChoice [1]: ' > /dev/tty
-  choice=
-  IFS= read -r choice < /dev/tty 2>/dev/null || choice=
-  case $choice in
-    2|gui|GUI) EDITION=gui ;;
-    3|cli|CLI) EDITION=cli ;;
+case $HELPERS in
+  ask|yes|no|1|0|true|false) ;;
+  *) die "DIRECTDROP_HELPERS must be yes or no (got '$HELPERS')" ;;
+esac
+
+# ask PROMPT: print the answer typed on the terminal; empty when there is none (cron, CI, ...).
+ask() {
+  answer=
+  if { printf '%s' "$1" > /dev/tty; } 2>/dev/null; then
+    IFS= read -r answer < /dev/tty 2>/dev/null || answer=
+  fi
+  printf '%s' "$answer"
+}
+
+if [ "$EDITION" = auto ]; then
+  case $(ask "
+Install which edition?
+  1) Desktop app (default)
+  2) Headless daemon (CLI)
+Choice [1]: ") in
+    2|cli|CLI) EDITION=cli ;;
+    *) EDITION=gui ;;
   esac
 fi
 
-if [ "$(id -u)" -eq 0 ]; then
-  SUDO=
-else
-  command -v sudo >/dev/null || die "needs root: install sudo or run as root"
-  SUDO=sudo
+if [ "$(id -u)" -eq 0 ]; then SUDO=
+elif command -v sudo >/dev/null; then SUDO=sudo
+else SUDO=none
 fi
+# Run a command as root (sudo when needed).
+root() {
+  [ "$SUDO" != none ] || die "this step needs root: install sudo or run as root"
+  ${SUDO:+$SUDO} "$@"
+}
 
 # shellcheck disable=SC1091
 [ -r /etc/os-release ] && . /etc/os-release
@@ -96,86 +117,131 @@ say "looking up the latest $REPO release"
 fetch "https://api.github.com/repos/$REPO/releases/latest" "$TMP/release.json" \
   || die "couldn't reach the GitHub API (offline or rate-limited?)"
 
-# Pick a bundle URL from the release JSON ($TMP/release.json), honoring EDITION:
-# gui = DirectDrop GUI builds only, cli = anything but GUI (daemon packages),
-# auto = GUI first, daemon fallback. Always prints (possibly empty), never fails.
-match_url() { # product-filter ext arch-ere ('DirectDrop' | '!' | '')
-  # NOTE: match on the asset file name (after the last '/'), never on the
-  # full URL: every URL contains '/DeveloperMatt02/DirectDrop/releases/...'.
-  grep '"browser_download_url"' "$TMP/release.json" \
-    | { case $1 in '') cat ;; '!') grep -v "/DirectDrop[^/]" ;; *) grep "/DirectDrop[^/]" ;; esac; } \
-    | grep "\.$2\"" | grep -E "$3" | head -n 1 | cut -d '"' -f 4 || true
+# URL of the first release asset whose file name matches the extended regex $1 (whole name).
+asset() {
+  grep '"browser_download_url"' "$TMP/release.json" | cut -d '"' -f 4 \
+    | grep -E "/$1\$" | head -n 1 || true
 }
 
-asset_url() { # ext arch-ere
-  case $EDITION in
-    gui) match_url DirectDrop "$1" "$2"; return 0 ;;
-    cli) match_url '!' "$1" "$2"; return 0 ;;
+# Install packages with whatever package manager there is (best effort).
+pkg_install() {
+  if command -v dnf >/dev/null; then root dnf install -y "$@"
+  elif command -v yum >/dev/null; then root yum install -y "$@"
+  elif command -v apt-get >/dev/null; then root apt-get install -y "$@"
+  elif command -v pacman >/dev/null; then root pacman -S --needed --noconfirm "$@"
+  elif command -v zypper >/dev/null; then root zypper --non-interactive install "$@"
+  else return 1
+  fi
+}
+
+# Tools the CLI tarball install and the Wi-Fi helpers need: make (to install), iw and dnsmasq
+# (called by the helpers). The rest (systemd, BlueZ, wpa_supplicant, polkit, NetworkManager) is
+# part of a normal desktop install.
+helper_deps() {
+  case $LIKE in
+    *" debian "* | *" ubuntu "*) set -- make iw dnsmasq-base ;;
+    *) set -- make iw dnsmasq ;;
   esac
-  url=$(match_url DirectDrop "$1" "$2")
-  if [ -n "$url" ]; then printf '%s' "$url"; return 0; fi
-  match_url '' "$1" "$2"
-  return 0
+  missing=
+  for p in make iw dnsmasq; do
+    command -v "$p" >/dev/null || [ -x "/usr/sbin/$p" ] || missing="$missing $p"
+  done
+  [ -n "$missing" ] || return 0
+  say "installing$missing"
+  pkg_install "$@" || warn "couldn't install$missing: install them yourself"
 }
 
-FORMAT=
-case $LIKE in
-  *" fedora "* | *" rhel "* | *" centos "*)
-    if command -v dnf >/dev/null || command -v yum >/dev/null; then FORMAT=rpm; fi ;;
-  *" debian "* | *" ubuntu "*)
-    if command -v apt-get >/dev/null; then FORMAT=deb; fi ;;
-esac
-[ -n "$FORMAT" ] || FORMAT=appimage
+# Download the CLI tarball and run `make TARGET` from it as root.
+from_cli_tarball() { # make-target
+  url=$(asset "directdrop-cli-linux-$ARCH\.tar\.gz")
+  [ -n "$url" ] || { warn "no CLI tarball for $ARCH in the latest $REPO release"; return 1; }
+  command -v make >/dev/null || { warn "'make' is not installed"; return 1; }
+  say "downloading ${url##*/}"
+  fetch "$url" "$TMP/cli.tar.gz" || return 1
+  tar -xzf "$TMP/cli.tar.gz" -C "$TMP" || return 1
+  src=$TMP/directdrop-cli
+  grep -q "^$1:" "$src/Makefile" || { warn "this release's CLI tarball has no 'make $1' yet"; return 1; }
+  say "running 'make $1' as root"
+  # BIN: older tarballs' Makefiles looked for the binary under core_lib/target/.
+  root make -s -C "$src" "$1" BIN="$src/quickshare-direct"
+}
 
-case $FORMAT in
-  rpm)
-    URL=$(asset_url rpm "$ARCH")
-    [ -n "$URL" ] || die "no $EDITION .rpm for $ARCH in the latest $REPO release"
-    FILE=$TMP/$(basename "$URL")
-    say "downloading $(basename "$URL")"
-    fetch "$URL" "$FILE"
-    say "installing with dnf"
-    if command -v dnf >/dev/null; then $SUDO dnf install -y "$FILE"
-    else $SUDO yum install -y "$FILE"; fi
-    ;;
-  deb)
-    URL=$(asset_url deb "$DEB_ARCH")
-    [ -n "$URL" ] || die "no $EDITION .deb for $DEB_ARCH in the latest $REPO release"
-    FILE=$TMP/$(basename "$URL")
-    say "downloading $(basename "$URL")"
-    fetch "$URL" "$FILE"
-    chmod 644 "$FILE" && chmod 755 "$TMP" # apt's sandbox user must read it
-    say "installing with apt"
-    $SUDO apt-get update -q || warn "apt-get update failed; trying the install anyway"
-    $SUDO apt-get install -y "$FILE"
-    ;;
-  appimage)
-    if [ "$EDITION" = cli ]; then
-      die "no CLI AppImage exists; download quickshare-direct-$ARCH.tar.gz from https://github.com/$REPO/releases/latest"
-    fi
-    URL=$(asset_url AppImage "$DEB_ARCH|$ARCH")
-    [ -n "$URL" ] || die "no $EDITION .AppImage for $ARCH in the latest $REPO release"
-    DEST="$HOME/.local/bin/$APP"
-    mkdir -p "$HOME/.local/bin"
-    say "installing $(basename "$URL") to $DEST"
-    fetch "$URL" "$DEST"
-    chmod +x "$DEST"
-    case ":$PATH:" in
-      *":$HOME/.local/bin:"*) ;;
-      *) warn "$HOME/.local/bin is not in PATH; add it or run $DEST directly" ;;
-    esac
-    ;;
-esac
+# The root half of packaging/scripts/postinstall.sh, without enabling the daemon.
+system_setup() {
+  [ -d /run/systemd/system ] || return 0
+  root systemctl daemon-reload || :
+  root systemctl enable --now quickshare-bt-connectable.service >/dev/null 2>&1 \
+    || warn "couldn't enable quickshare-bt-connectable.service (keeps Bluetooth connectable for phones)"
+  root systemctl try-reload-or-restart NetworkManager.service >/dev/null 2>&1 || :
+}
 
-case $(basename "$URL") in
-  DirectDrop*) WHAT=gui ;;
-  *) WHAT=daemon ;;
-esac
+# The daemon listens on 46257/46258: open them if firewalld or ufw is running.
+open_firewall() {
+  if command -v firewall-cmd >/dev/null && root firewall-cmd --state >/dev/null 2>&1; then
+    say "opening the Quick Share ports in firewalld"
+    root firewall-cmd -q --reload 2>/dev/null || :
+    { root firewall-cmd -q --permanent --add-service=quickshare-direct && root firewall-cmd -q --reload; } \
+      || warn "couldn't open the ports in firewalld"
+  elif command -v ufw >/dev/null && root ufw status 2>/dev/null | grep -q "Status: active"; then
+    say "opening the Quick Share ports in ufw"
+    root ufw allow quickshare-direct >/dev/null || warn "couldn't open the ports in ufw"
+  fi
+}
+
+install_gui() {
+  format=appimage
+  case $LIKE in
+    *" fedora "* | *" rhel "* | *" centos "*)
+      if command -v dnf >/dev/null || command -v yum >/dev/null; then format=rpm; fi ;;
+    *" debian "* | *" ubuntu "*)
+      if command -v apt-get >/dev/null; then format=deb; fi ;;
+  esac
+  case $format in
+    rpm)
+      url=$(asset "DirectDrop-[^/]*\.$ARCH\.rpm")
+      [ -n "$url" ] || return 1
+      file=$TMP/${url##*/}
+      say "downloading ${url##*/}"
+      fetch "$url" "$file" || die "download failed: $url"
+      say "installing with dnf"
+      if command -v dnf >/dev/null; then root dnf install -y "$file"
+      else root yum install -y "$file"; fi
+      ;;
+    deb)
+      url=$(asset "DirectDrop_[^/]*_$DEB_ARCH\.deb")
+      [ -n "$url" ] || return 1
+      file=$TMP/${url##*/}
+      say "downloading ${url##*/}"
+      fetch "$url" "$file" || die "download failed: $url"
+      chmod 644 "$file" && chmod 755 "$TMP" # apt's sandbox user must read it
+      say "installing with apt"
+      root apt-get update -q || warn "apt-get update failed; trying the install anyway"
+      root apt-get install -y "$file"
+      ;;
+    appimage)
+      url=$(asset "DirectDrop_[^/]*_$DEB_ARCH\.AppImage")
+      [ -n "$url" ] || return 1
+      dest="$HOME/.local/bin/$APP"
+      mkdir -p "$HOME/.local/bin"
+      say "installing ${url##*/} to $dest"
+      fetch "$url" "$dest" || die "download failed: $url"
+      chmod +x "$dest"
+      case ":$PATH:" in
+        *":$HOME/.local/bin:"*) ;;
+        *) warn "$HOME/.local/bin is not in PATH; add it or run $dest directly" ;;
+      esac
+      ;;
+  esac
+}
 
 # The GUI embeds its own receiver: keep a single advertiser on this machine.
 # Best effort, never fatal (no systemd / daemon not installed / root without SUDO_USER).
 disable_daemon() {
   command -v systemctl >/dev/null 2>&1 || return 0
+  # Packages enable it for every user (--global); a per-user disable alone would not stick.
+  if systemctl --global is-enabled quickshare-direct.service >/dev/null 2>&1; then
+    root systemctl --global disable quickshare-direct.service >/dev/null 2>&1 || :
+  fi
   if [ "$(id -u)" -eq 0 ]; then
     [ -n "${SUDO_USER:-}" ] || return 0
     sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$(id -u "$SUDO_USER")" \
@@ -183,13 +249,58 @@ disable_daemon() {
   else
     systemctl --user disable --now quickshare-direct.service >/dev/null 2>&1 || return 0
   fi
-  say "headless daemon disabled (the GUI is the receiver now)"
+  say "headless daemon disabled (the desktop app is the receiver now)"
 }
 
-if [ "$WHAT" = gui ]; then
-  disable_daemon
-  say "done. Launch '$APP' (or DirectDrop from the app menu)."
-else
-  say "done (this release ships the daemon; GUI bundles come with a v*.*.* tag)."
-  say "Receive: pick '$(uname -n)' in Quick Share on the phone. Send: 'quickshare-direct send FILE'."
+start_daemon() {
+  command -v systemctl >/dev/null 2>&1 || return 0
+  root systemctl --global enable quickshare-direct.service >/dev/null 2>&1 || :
+  if [ "$(id -u)" -eq 0 ]; then
+    warn "running as root: log in as a normal user and run 'systemctl --user enable --now quickshare-direct'"
+    return 0
+  fi
+  systemctl --user daemon-reload 2>/dev/null || :
+  if systemctl --user enable --now quickshare-direct.service >/dev/null 2>&1; then
+    say "receiver started"
+  else
+    warn "couldn't start the receiver now; it starts at your next login (or: systemctl --user enable --now quickshare-direct)"
+  fi
+}
+
+want_helpers() {
+  case $HELPERS in
+    yes|1|true) return 0 ;;
+    no|0|false) return 1 ;;
+  esac
+  case $(ask "
+Also install the Wi-Fi Direct helpers? They run as root on demand and let a phone that is not on
+your Wi-Fi send at Wi-Fi speed; without them those transfers use Bluetooth (slow). [Y/n]: ") in
+    n|N|no|No|NO) return 1 ;;
+  esac
+  return 0
+}
+
+if [ "$EDITION" = cli ]; then
+  helper_deps
+  from_cli_tarball install || die "couldn't install the CLI daemon"
+  system_setup
+  open_firewall
+  start_daemon
+  say "done. Receive: pick '$(uname -n)' in Quick Share on the phone. Send: quickshare-direct send FILE"
+  exit 0
 fi
+
+install_gui || die "no desktop build for $ARCH in the latest $REPO release"
+disable_daemon
+if want_helpers; then
+  helper_deps
+  if from_cli_tarball install-helpers; then
+    system_setup
+    say "Wi-Fi Direct helpers installed"
+  else
+    warn "Wi-Fi Direct helpers not installed: DirectDrop still works over Bluetooth and a shared Wi-Fi"
+  fi
+else
+  say "skipped the Wi-Fi Direct helpers (run this installer again to add them)"
+fi
+say "done. Launch '$APP' (or DirectDrop from the app menu)."
