@@ -1,312 +1,244 @@
 <div align="center">
-  <img src="https://img.shields.io/badge/English-EN-blue?style=flat-square" alt="English" />
-  <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-IT-555?style=flat-square" alt="Italiano" /></a>
-  <a href="README.es.md"><img src="https://img.shields.io/badge/Español-ES-555?style=flat-square" alt="Español" /></a>
-  <a href="README.fr.md"><img src="https://img.shields.io/badge/Français-FR-555?style=flat-square" alt="Français" /></a>
-  <a href="README.de.md"><img src="https://img.shields.io/badge/Deutsch-DE-555?style=flat-square" alt="Deutsch" /></a>
-  <a href="README.pt.md"><img src="https://img.shields.io/badge/Português-PT-555?style=flat-square" alt="Português" /></a>
-  <a href="README.ru.md"><img src="https://img.shields.io/badge/Русский-RU-555?style=flat-square" alt="Русский" /></a>
-  <a href="README.zh.md"><img src="https://img.shields.io/badge/中文-ZH-555?style=flat-square" alt="中文" /></a>
-  <a href="README.ja.md"><img src="https://img.shields.io/badge/日本語-JA-555?style=flat-square" alt="日本語" /></a>
-</div>
-
-<div align="center">
-  <img src="app/main/src-tauri/icons/128x128.png" width="128" alt="DirectDrop icon" />
+  <img src="app/main/src-tauri/icons/128x128.png" width="112" alt="DirectDrop icon" />
   <h1>DirectDrop</h1>
-  <p><strong>Quick Share (Nearby Share) for Linux that doesn't need both devices on the same Wi-Fi — now with a desktop GUI.</strong></p>
+  <p><strong>Quick Share for Linux: send files between Android phones and your PC, even when they are not on the same Wi-Fi.</strong></p>
 
   <a href="https://github.com/DeveloperMatt02/DirectDrop/releases/latest"><img src="https://img.shields.io/github/v/release/DeveloperMatt02/DirectDrop?style=flat-square" alt="latest release" /></a>
-  <a href="https://github.com/DeveloperMatt02/DirectDrop/stargazers"><img src="https://img.shields.io/github/stars/DeveloperMatt02/DirectDrop?style=flat-square" alt="stars" /></a>
-  <a href="https://github.com/DeveloperMatt02/DirectDrop/releases/latest"><img src="https://img.shields.io/github/downloads/DeveloperMatt02/DirectDrop/total?style=flat-square" alt="downloads" /></a>
-  <img src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square" alt="license GPL-3.0" />
-  <img src="https://img.shields.io/badge/platform-Linux-blue?style=flat-square" alt="platform Linux" />
-  <img src="https://img.shields.io/badge/Tauri-2.2-24C8DB?style=flat-square&logo=tauri" alt="Tauri 2.2" />
-  <img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vue.js" alt="Vue 3.5" />
+  <img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="license GPL-3.0" />
+  <img src="https://img.shields.io/badge/platform-Linux%20x86__64-blue?style=flat-square" alt="platform Linux x86_64" />
   <a href="https://github.com/DeveloperMatt02/DirectDrop/actions/workflows/release.yml"><img src="https://github.com/DeveloperMatt02/DirectDrop/actions/workflows/release.yml/badge.svg" alt="release CI" /></a>
 
-  <br />
-  <a href="https://github.com/DeveloperMatt02/DirectDrop/stargazers"><img src="https://img.shields.io/github/stars/DeveloperMatt02/DirectDrop?style=social" alt="star this repo" /></a>
-
-  <br /><br />
-  <a href="https://github.com/DeveloperMatt02/DirectDrop/releases/latest"><img src="https://img.shields.io/badge/⬇_Download_Latest_Release-38bdf8?style=for-the-badge" alt="download latest release" /></a>
-  <a href="#quick-install-terminal"><img src="https://img.shields.io/badge/🐧_Quick_Install-22c55e?style=for-the-badge" alt="quick install" /></a>
-  <a href="https://github.com/DeveloperMatt02/DirectDrop/issues/new"><img src="https://img.shields.io/badge/🐛_Report_Bug-f59e0b?style=for-the-badge" alt="report bug" /></a>
-  <a href="https://github.com/DeveloperMatt02/DirectDrop/stargazers"><img src="https://img.shields.io/badge/⭐_Star-facc15?style=for-the-badge&logo=github" alt="star" /></a>
+  <p><sub>English · <a href="README.it.md">Italiano</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.zh.md">中文</a> · <a href="README.ja.md">日本語</a> (translations may lag behind this page)</sub></p>
 </div>
 
-> A fork of upstream `quickshare-direct`. The headless receiver / sender stack is preserved unchanged (BLE advertisement/GATT first contact, Wi-Fi Direct GO/client upgrade, LAN fallback, polkit helpers, headless CLI daemon). What this fork adds is a redesigned Tauri desktop GUI in `app/main/` with full behavioral parity to the CLI.
+DirectDrop is a Linux desktop app for Google's **Quick Share** (formerly Nearby Share). A phone
+finds the PC over Bluetooth LE, both screens show the same PIN, and the files travel over the
+fastest link available: the Wi-Fi network both devices are on, a Wi-Fi Direct link the PC creates
+on the spot, or Bluetooth as a last resort.
 
-## Quick Install (Terminal)
+DirectDrop is a fork of [quickshare-direct](https://github.com/papshmeare/quickshare-direct),
+which builds on [RQuickShare](https://github.com/Martichou/rquickshare). The protocol and
+networking engine come from those projects; DirectDrop adds a desktop app on top of the same
+engine, plus fixes and a release pipeline. See [Credits](#credits).
 
-Universal one-liner — detects the distro and installs the matching bundle from the
-latest `DeveloperMatt02/DirectDrop` release (`.rpm` on Fedora/RHEL, `.deb` on
-Debian/Ubuntu, `.AppImage` into `~/.local/bin` everywhere else):
+<!--
+  Screenshot / demo: add the files and remove this comment.
+  <p align="center"><img src="docs/screenshots/directdrop.png" width="820" alt="DirectDrop: receiving a file from an Android phone" /></p>
+  <p align="center"><img src="docs/screenshots/demo.gif" width="820" alt="Sending a photo from a phone to DirectDrop" /></p>
+-->
+
+## Features
+
+- **Receive from Android.** Your PC appears in the phone's share sheet. DirectDrop shows the sender,
+  the files and the PIN, and writes nothing until you accept (auto-decline after 60 s).
+- **Send to Android.** Add files (or drag them in) and pick a phone that is on its Quick Share
+  *Receive* screen, found over Bluetooth or on the local network.
+- **No shared Wi-Fi needed.** First contact is over Bluetooth LE. With the optional Wi-Fi Direct
+  helpers the PC hosts a direct Wi-Fi link next to its normal connection, which stays up.
+- **Text, links and Wi-Fi networks** shared from the phone appear in the app with copy/open
+  buttons; nothing is written to disk.
+- **Visibility:** visible, visible for 60 s, or hidden. Light and dark theme follow the desktop.
+- **Headless daemon** (`quickshare-direct`) with desktop notifications, for setups without the app.
+
+## How it works
+
+1. **Discovery and first contact over Bluetooth LE**, so it works with the phone off Wi-Fi.
+2. **Encrypted handshake** (UKEY2) over that link; both screens show the same PIN.
+3. **Upgrade to Wi-Fi speed:** if both devices are on the same network the transfer moves there;
+   otherwise the PC creates a Wi-Fi Direct group (or a hotspot) and gives the phone its
+   credentials over the encrypted channel. Without either, the transfer stays on Bluetooth.
+4. **You accept or decline** in the app; files land in your Downloads folder.
+
+## Install
+
+Release builds are for **x86_64** Linux. On other architectures, [build from source](BUILD.md).
+
+### Quick install
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/DeveloperMatt02/DirectDrop/main/get-directdrop.sh | bash
 ```
 
-The installer asks which edition to install (GUI if available, else daemon).
-Unattended: `DIRECTDROP_EDITION=cli curl -fsSL https://raw.githubusercontent.com/DeveloperMatt02/DirectDrop/main/get-directdrop.sh | bash`,
-or `curl -fsSL https://raw.githubusercontent.com/DeveloperMatt02/DirectDrop/main/get-directdrop.sh | bash -s -- --cli`
-(`--gui` GUI-only, `--auto` explicit default).
+This installs the desktop app (`.rpm` with dnf on Fedora/RHEL, `.deb` with apt on Debian/Ubuntu,
+the AppImage in `~/.local/bin` elsewhere) and then asks whether to add the
+[Wi-Fi Direct helpers](#the-wi-fi-direct-helpers). You can read
+[the script](get-directdrop.sh) first. Options: `--no-helpers`, or `--cli` for the headless
+daemon instead of the app.
 
-Direct commands per distro (same source, no helper script):
+### Manual install
 
-```bash
-# Fedora / RHEL (.rpm)
-URL=$(curl -fsSL https://api.github.com/repos/DeveloperMatt02/DirectDrop/releases/latest \
-  | grep -o 'https://[^"]*\.rpm' | grep x86_64 | head -n 1)  # x86_64 (aarch64 on ARM)
-sudo dnf install -y "$URL"
+1. Download the package for your distribution from the
+   [latest release](https://github.com/DeveloperMatt02/DirectDrop/releases/latest) and install it:
 
-# Debian / Ubuntu (.deb)
-URL=$(curl -fsSL https://api.github.com/repos/DeveloperMatt02/DirectDrop/releases/latest \
-  | grep -o 'https://[^"]*\.deb' | grep amd64 | head -n 1)  # amd64 (arm64 on ARM)
-curl -fL -o /tmp/directdrop.deb "$URL"
-sudo apt-get install -y /tmp/directdrop.deb
-```
+   ```bash
+   sudo dnf install ./DirectDrop-*.x86_64.rpm       # Fedora / RHEL
+   sudo apt install ./DirectDrop_*_amd64.deb        # Debian / Ubuntu
+   chmod +x DirectDrop_*_amd64.AppImage             # anything else: run it directly
+   ```
 
-Or pick the asset by hand from the [latest release](https://github.com/DeveloperMatt02/DirectDrop/releases/latest).
+2. Optional, for Wi-Fi speed when the phone is not on your network: download
+   `directdrop-cli-linux-x86_64.tar.gz` from the same release and install the helpers
+   (they need `iw` and `dnsmasq`: `sudo dnf install iw dnsmasq` or
+   `sudo apt install iw dnsmasq-base`):
 
-## GUI + headless daemon: pick one
+   ```bash
+   tar xzf directdrop-cli-linux-x86_64.tar.gz && cd directdrop-cli
+   sudo make install-helpers
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now quickshare-bt-connectable.service
+   sudo systemctl try-reload-or-restart NetworkManager.service
+   ```
 
-The GUI bundles (`.deb` / `.rpm` / `.AppImage`) embed their own receiver; the
-`quickshare-direct` daemon package is the same receiver headless. Running both
-at once advertises the laptop twice under the same device name and makes them
-fight over the per-user Wi-Fi helpers (`quickshare-ap@USER`,
-`quickshare-join@USER`), so `get-directdrop.sh` disables the daemon
-(`systemctl --user disable --now quickshare-direct`) whenever it installs a
-GUI bundle. The `.deb`/`.rpm` GUI also adds DirectDrop to the app menu (search
-"DirectDrop"); the `.AppImage` doesn't until integrated (Gear Lever,
-appimaged, or a manual `.desktop` file). To go back to headless: quit the GUI
-and run `systemctl --user enable --now quickshare-direct`.
+### The Wi-Fi Direct helpers
 
-Upstream quick-start still applies:
+Two small root scripts, started on demand through systemd: `quickshare-ap@USER` creates the
+Wi-Fi Direct group when receiving, `quickshare-join@USER` joins the phone's group when sending.
+A polkit rule lets an active local user start and stop only their own two instances, a
+NetworkManager drop-in keeps NetworkManager off the temporary interfaces, and
+`quickshare-bt-connectable` keeps the Bluetooth adapter connectable for phones. Without the
+helpers DirectDrop still works, over the shared Wi-Fi or Bluetooth. To remove them, run
+`sudo make uninstall` in the same folder.
 
-1. **Discovery + first contact over Bluetooth LE** (works with the phone off Wi-Fi).
-2. **Encrypted handshake** (UKEY2, PIN shown on both sides) over that Bluetooth link.
-3. **Upgrade to Wi-Fi speed**: the laptop creates a **Wi-Fi Direct group** next to its normal Wi-Fi connection (which keeps working) and hands the credentials to the phone; or, if the phone is on the same Wi-Fi, the transfer moves to the local network. A plain hotspot is the fallback.
-4. **Desktop notifications**: Accept/Decline (with the PIN), then "Open folder".
+### Headless daemon
 
-| | Status |
-|---|---|
-| Receive from Android (tested upstream: Pixel 10, Android 16) | works |
-| Phone off Wi-Fi → Wi-Fi Direct (75 MB, ~5 MB/s) | works |
-| Phone on the same Wi-Fi → LAN | works |
-| Bluetooth Classic first contact | experimental (`QSD_BT_CLASSIC=1`) |
-| Send to Android → phone's Wi-Fi Direct (300 MB, ~36 MB/s) | works (`quickshare-direct send`, file manager, GUI send pane) |
-| Packages: Debian/Ubuntu, Fedora, Arch, generic (x86_64, aarch64) | one-line install, see below |
+`get-directdrop.sh --cli` installs `quickshare-direct` from the release tarball
+(`sudo make install` in `directdrop-cli/` does the same by hand, then
+`systemctl --user enable --now quickshare-direct`). It runs as a user service, asks for consent
+through desktop notifications and sends with `quickshare-direct send FILE...`. Settings go in
+`~/.config/quickshare-direct/env` (`QSD_NAME=...`, `QSD_DIR=...`). Run either the daemon or the
+app, not both: they would advertise the PC twice.
 
----
+### Requirements
 
-## What this fork introduces: reactivated & redesigned Desktop GUI (`app/main/`)
+- systemd, BlueZ, and NetworkManager with wpa_supplicant (the default on Fedora, Ubuntu and
+  Debian desktops; iwd is not supported).
+- For Wi-Fi Direct: a Wi-Fi card that can run a second interface next to the normal connection
+  (`iw list`, "valid interface combinations" listing `P2P-GO`; most Intel, MediaTek and Qualcomm
+  cards), and your regulatory domain set (`sudo iw reg set IT`, with your country code): with the
+  default world domain Linux won't start a group owner on 5 GHz.
+- Polkit 0.106 or newer for the helpers. On Ubuntu 22.04 users can't start them, so only Bluetooth
+  and same-network transfers work there.
+- The phone: Android with Quick Share (Google Play services), or Samsung Quick Share.
 
-The upstream repository keeps rQuickShare's old Tauri app under `app/` but does not build, ship, or test it (its sending path is LAN/mDNS-only, without the Bluetooth / Wi-Fi Direct path). This fork reactivates that idea as a new, purpose-built GUI in `app/main/` that drives the **same** `core_lib` (`rqs_lib`) engine the CLI uses — no parallel protocol implementation.
+## Usage
 
-### Stack and look
+**Receive.** On the phone: Share → Quick Share → pick your PC (its hostname, unless you renamed it
+in the app). Check that the PIN matches and press Accept in DirectDrop. Files go to your Downloads
+folder (configurable); OPEN FILE / OPEN FOLDER appear when the transfer ends.
 
-- **Tauri 2.2, Vue 3.5, Pinia 2.x, Tailwind CSS 3.4.** Frontend entry is `app/main/src/App.vue`; state lives in Pinia stores (`src/stores/session.ts`, `devices.ts`, `transfers.ts`, `transferGroups.ts`).
-- **Sidebar + activity layout:** the left sidebar (`StatusHeader.vue`) holds the radar (`FlowHero.vue`, with waves only while the PC is discoverable), the PC name, the **Visible / Temporarily / Hidden** selector, and the download folder and port. The main area is **Activity**: the incoming-request (consent) card on top, the compact send panel (`SendPane.vue` + `DeviceBoard.vue`), then the transfer list (`TransferQueue.vue`) grouped into **NOW / TODAY / EARLIER**, newest first. UI strings are uppercase English.
-- **Light and dark theme, automatic:** follows the desktop setting. On Linux it reads `org.freedesktop.appearance color-scheme` from the settings portal (`ashpd`, command `qsd_system_theme`, event `qsd://system-theme`), falling back to Tauri's `theme()` and then to the `prefers-color-scheme` media query. Colors are `--qsd-*` tokens.
-- **Transfer rows:** direction, a badge for the link in use (Bluetooth LE, BLE L2CAP, Wi-Fi LAN, Wi-Fi Direct, hotspot), a one-time toast per transfer plus an inline notice when the transfer falls back to a slower link, live speed while running and the average speed (AVG) once finished. **OPEN FILE** / **OPEN FOLDER** appear only on received transfers (one file: both buttons; several files: the folder only).
-- **More reliable receiver (core):** the mDNS and BLE announcement tasks restart themselves with a backoff, so the PC no longer drops off nearby devices after an error; after a failed or cancelled receive the partial files are deleted and the completed ones are kept.
-
-### Non-invasive in-process Rust bridge
-
-The GUI runs `rqs_lib` in-process. The boundary is exactly two new files plus a versioned contract — **zero changes to the core protocol engine**:
-
-- `app/main/src-tauri/src/dto.rs` — the only wire format. Core domain types in `core_lib` deliberately do not derive `Serialize`/`Deserialize`; every Tauri `invoke`/`emit` payload goes through these serde DTOs with explicit `From` mappings. `DTO_VERSION = 1`, enforced by the `dto_version_matches_ts` Rust test against the TypeScript mirror.
-- `app/main/src-tauri/src/bridge.rs` — subscribes to the core `broadcast`/`watch` channels (`message_sender`, `dch_sender`, `visibility_sender`, `ble_receiver`) and re-emits throttled/deduped Tauri events. Progress events are throttled (emit on state change, or ≥256 KiB delta, or ≥500 ms; terminal states always emitted). `Lagged` broadcast overflows are skipped with a debug log, never a crash — same policy as the CLI.
-- `app/main/src/types/qsd.ts` — strict TypeScript mirror of `dto.rs` (event names, `VisibilityDto`, `TransferStateDto` with all 18 core states, `PayloadKindDto`, `TransferDto`, `EndpointDto`, `SendPayloadDto`, `ConsentDto`, `SnapshotDto`, error codes). Includes the `humanSize` / `describeTransfer` (port of the CLI `describe()`), `baseName`, and `validateSendFiles` helpers, plus `TERMINAL_STATES` / `ACTIVE_PROGRESS_STATES` / `HANDSHAKE_STATES` sets.
-
-Tauri commands exposed (`src-tauri/src/cmds/`, wired in `main.rs`): `qsd_snapshot`, `qsd_set_visibility`, `qsd_set_download_path`, `qsd_set_device_name`, `qsd_start_discovery`, `qsd_stop_discovery`, `qsd_consent`, `qsd_send_lan`, `qsd_scan_ble`, `qsd_send_ble`, `qsd_cancel_send`, `qsd_open_path`, `qsd_system_theme`, `qsd_get_hostname` (plus legacy `get_hostname` / `change_download_path` shims). Events backend → frontend: `qsd://transfer`, `qsd://endpoints`, `qsd://visibility`, `qsd://ble-presence`, `qsd://system-theme`.
-
-### Full CLI behavioral parity
-
-- **Instant UKEY2 PIN verification card** (`ConsentCard.vue`): sender name, device type, PIN, payload summary, and file list appear as soon as the core reaches `WaitingForUserConsent`. A **60-second countdown** ring (`QSD_CONSENT_TIMEOUT_MS`, honoring the `QSD_CONSENT_TIMEOUT` env override read in `dto.rs`) expires the card; expiry triggers the same **auto-decline** (`ConsentDecline` on the channel) the CLI performs. Accept/Decline/Cancel map 1:1 to core `TransferAction`s via `ConsentDto::into_channel_message`.
-- **3-state visibility selector** (sidebar, `StatusHeader.vue` → `qsd_set_visibility`): `Visible`, `Temporarily` (60 s, with the remaining time shown as `VISIBLE FOR 0:xx`), `Hidden` (`Invisible`). The Temporarily→Invisible timer lives in core `mdns.rs`; the GUI only reflects the `qsd://visibility` event and persists it via the Tauri store. No GUI-side timer reimplementation.
-- **Passive BLE presence alert banner:** core BLE listener sightings arrive as throttled (120 s) `qsd://ble-presence` events. When hidden (`Invisible`), the bridge additionally fires a system notification prompting a temporary visibility window; the frontend surfaces an info toast ("A phone nearby is sharing — check visibility"). Honors `QSD_BLE_SCAN` / `QSD_NO_BLE_SCAN` core semantics.
-- **Inline text/URL transfer handling without forced disk writes** (`TransferCard.vue`): `Text`, `Url`, and `WiFi` payloads are listed in the row (`TEXT`, `LINK`, `WI-FI · SSID`) with COPY / COPY LINK (Tauri clipboard-manager plugin) and OPEN for links; no file is written to disk to display them. File payloads show RX file count, names, and byte-accurate progress (`ack_bytes` / `total_bytes`).
-- **Outbound LAN/mDNS file sending with regular-file validation** (`SendPane.vue` + `qsd_send_lan`): stage files via dialog or drag-and-drop, pick a discovered mDNS endpoint (`EndpointDto`, `addr = ip:port`), and send through the core `sender_file` channel as `SendInfo { ob: Files }`. Validation matches the CLI: empty selections and directories rejected with `VALIDATION` errors (`{f}: not a regular file (folders aren't supported)`); the frontend fails fast on obvious cases before invoking the backend.
-
-### Running the GUI from source
+**Send.** On the phone, open Quick Share and tap Receive (on Samsung: Quick Share → "Everyone").
+In DirectDrop add the files, press SCAN, pick the phone and press SEND, then accept on the phone.
+From a terminal with the daemon installed:
 
 ```bash
-cd app/main
-pnpm install
-pnpm tauri dev     # live GUI against local core_lib (path dep: ../../core_lib)
-pnpm ts-check       # vue-tsc --noEmit contract check
-pnpm lint           # eslint
-pnpm test           # vitest suite (tests/)
-pnpm build          # production Tauri bundle
-```
-
-Rust side: `cd app/main/src-tauri && cargo check` / `cargo test` (includes the DTO wire-format tests). System prerequisites are the same as the daemon's (BlueZ, NetworkManager, libdbus headers, protoc, cargo ≥ 1.85) plus Node/pnpm and Tauri 2.x Linux dependencies.
-
----
-
-## Architecture & Genealogy / Credits
-
-Layered view of this fork:
-
-```
-Android phone ──BLE adv / GATT──▶ core_lib (rqs_lib) ◀──Tauri bridge──▶ Vue GUI
-                                        │  (unchanged engine)
-                                        ▼
-                               Wi-Fi Direct GO / client,
-                               LAN, hotspot fallback,
-                               polkit Wi-Fi helpers
-```
-
-- **Upstream `quickshare-direct` author(s):** the core off-network transport this fork depends on — BLE advertisement monitoring and GATT server for discovery/first contact, Wi-Fi Direct group-owner / client upgrade alongside the normal Wi-Fi connection (with single-channel fallback handling), the `quickshare-ap@USER` / `quickshare-join@USER` on-demand root helpers with their polkit rule, and the headless `quickshare-direct` CLI daemon with desktop notifications. All protocol, Bluetooth, and Wi-Fi engineering credit belongs here; this fork modifies none of it.
-- **`rQuickShare` by Martichou (and contributors such as nozwock and martinalderson):** the foundational Rust/Tauri implementation of the Nearby Share / Quick Share protocol on Linux that both upstream and this fork build on — including the `rqs_lib` core, the original Tauri app structure, and the Bluetooth discovery work carried forward into `core_lib`.
-- **Google Nearby (Apache-2.0):** the protocol specification and protobuf definitions that define the UKEY2 handshake, connection, introduction, and payload frames. License of this repository remains GPL-3.0, like rQuickShare.
-
----
-
-### Install (daemon + CLI packages)
-
-Debian 12+ / Ubuntu 22.04+ (and Mint, Pop!_OS, ...), Fedora, Arch (and Manjaro, EndeavourOS, ...),
-others via a generic build; x86_64 and aarch64:
-
-```
-curl -fsSL https://raw.githubusercontent.com/papshmeare/quickshare-direct/main/install.sh | sh
-```
-
-It installs the latest [release](https://github.com/papshmeare/quickshare-direct/releases) with
-your package manager (`.deb`, `.rpm`, `.pkg.tar.zst`; dependencies come from your distribution),
-opens the Quick Share ports if firewalld or ufw is active, and starts the receiver. Run the same
-line again to update; `curl -fsSL .../install.sh | sh -s -- --uninstall` removes it. Prefer to
-see what happens first? Download `install.sh` and read it, or install the package from the
-release page by hand (`sudo apt install ./quickshare-direct_amd64.deb`,
-`sudo dnf install ./quickshare-direct.x86_64.rpm`,
-`sudo pacman -U quickshare-direct-x86_64.pkg.tar.zst`).
-
-What gets installed:
-- `quickshare-direct`: the receiver (a user service in every graphical session, with
-  notifications) and the `send` / `devices` commands;
-- two small root helpers, started on demand through systemd (`quickshare-ap@USER` creates the
-  direct Wi-Fi link when receiving, `quickshare-join@USER` joins the phone's when sending), and a
-  polkit rule (`packaging/linux/polkit/50-quickshare-direct.rules`) that lets an active local
-  user start/stop only their own instances (`start`/`stop`/`restart` on
-  `quickshare-ap@USER.service` / `quickshare-join@USER.service`);
-- a NetworkManager drop-in that leaves the temporary link interfaces alone, a unit that keeps
-  Bluetooth connectable, firewalld/ufw service definitions, and file manager entries.
-
-Needs: systemd, BlueZ, NetworkManager with wpa_supplicant (the default on these distributions;
-not iwd), and a Wi-Fi card that can run a second interface next to the normal connection (most
-Intel/MediaTek/Qualcomm cards). Notifications need a daemon that shows action buttons (GNOME,
-KDE, swaync, mako, ...). Ubuntu 22.04's older polkit can't let users start the helpers, so there
-only Bluetooth and same-network transfers work. Set your Wi-Fi regulatory domain
-(`sudo iw reg set XX`): with the default world domain Linux won't start a group owner on 5 GHz.
-Settings: `~/.config/quickshare-direct/env` (`QSD_NAME=...`, `QSD_DIR=...`) for the receiver,
-`/etc/default/quickshare-direct` for the helpers. Many Wi-Fi chips can't host the direct link on a
-second channel next to your normal connection, which matters when your router uses a channel a
-laptop may not host on (radar/DFS channels such as 100): then the laptop leaves your Wi-Fi network
-for the few seconds of the transfer and reconnects afterwards (`QS_SINGLE_CHANNEL=auto`; `always`
-for full speed when sending too, `never` to keep the connection and fall back to Bluetooth).
-
-From source: `make && sudo make install` (needs cargo ≥ 1.85, protoc, libdbus headers), then
-`systemctl --user enable --now quickshare-direct`.
-
-### NixOS
-
-```nix
-# flake.nix inputs
-quickshare-direct = { url = "github:papshmeare/quickshare-direct"; inputs.nixpkgs.follows = "nixpkgs"; };
-
-# a module
-{ inputs, ... }: {
-  imports = [ inputs.quickshare-direct.nixosModules.default ];
-  services.quickshare-direct = {
-    enable = true;
-    user = "alice";               # whose desktop session runs it
-    wifiInterface = "wlp2s0";     # ip -br link
-  };
-}
-```
-This sets up the receiver (user service in the graphical session), the root helper that creates
-the direct Wi-Fi link on demand (`quickshare-ap.service`, startable by that user via polkit),
-the helper that joins a phone's Wi-Fi Direct group when sending (`quickshare-join.service`),
-firewall ports, Bluetooth "connectable", and keeps NetworkManager off the link interfaces.
-Set your Wi-Fi regulatory domain (`iw reg set XX`): with the default world domain Linux won't
-start an access point / group owner on 5 GHz.
-
-### Sending (CLI)
-
-On the phone, open Quick Share and tap **Receive** (or make it visible to everyone), then:
-
-```
-quickshare-direct send photo.jpg notes.pdf      # to the one phone in receive mode nearby
+quickshare-direct send photo.jpg notes.pdf      # to the one phone in Receive mode nearby
 quickshare-direct send --to Pixel video.mp4     # pick by name when several are around
-quickshare-direct devices                       # list phones in receive mode
+quickshare-direct devices                       # list phones in Receive mode
 ```
-It finds the phone over Bluetooth, shows the PIN, and once you accept on the phone the files go
-over the phone's Wi-Fi Direct group (joined on a second interface, your Wi-Fi stays connected).
-In the file manager: Thunar's **Send To → Phone (Quick Share)** (any file), or Open With →
-"Send with Quick Share" (common file types); it reports through notifications. The GUI
-`SendPane` performs the same LAN/mDNS send through `qsd_send_lan` with identical PIN and
-regular-file semantics.
 
-### Environment variables (receiver, sender, helpers)
+## Known limitations
 
-Core behavior is configured via environment (see `core_lib/src/bin/quickshare-direct.rs`,
-`core_lib/src/hdl/*.rs`):
+- **Wi-Fi speed without a shared network needs the helpers**, which the `.rpm`/`.deb`/AppImage
+  don't include: install them as shown above. Without them such transfers use Bluetooth LE, which
+  is slow (roughly 5 to 50 KB/s): fine for a photo, not for a video.
+- **Sending from the PC over Bluetooth fails with some phones.** It failed with a Samsung Galaxy
+  S23 Ultra and a OnePlus Nord 4 (Android 16). Fixes are being tested on these phones. Sending over
+  the local network works.
+- **Tested hardware is limited.** This fork was tested on Fedora (GNOME, Intel Wi-Fi) with a
+  Samsung Galaxy S23 Ultra and a OnePlus Nord 4; upstream tested the Wi-Fi Direct path with a
+  Pixel 10. The `.deb` is built in CI but was not tested on real hardware. Reports are welcome.
+- **A pairing request can appear when the phone sends to the PC**, if BlueZ runs with
+  `Experimental = true` in `/etc/bluetooth/main.conf`: also set `Client = false` in its `[GATT]`
+  section, then `sudo systemctl restart bluetooth`. Decline the pairing; Quick Share doesn't need it.
+- **A transfer that loses its link can stay "in progress"** until you cancel it; an inactivity
+  timeout is being tested.
+- **Firewalls:** the app listens on a random TCP port. If your firewall blocks incoming
+  connections (for example ufw enabled, or a firewalld zone without the 1025-65535 range that
+  Fedora Workstation opens), same-network transfers fail; Bluetooth and Wi-Fi Direct are not
+  affected. The headless daemon uses ports 46257/46258 and its installer opens them.
+- **Bluetooth Classic** first contact is experimental and off (`QSD_BT_CLASSIC=1`).
+- **x86_64 only** for release builds; aarch64 builds from source but is untested.
+- **The AppImage** doesn't add itself to the app menu (use Gear Lever, appimaged or a `.desktop`
+  file) and can't carry the root helpers.
+
+## Security
+
+- Nothing is written before you accept. Received files can only land directly in the download
+  folder: the sender's file names are reduced to a plain name, existing files are never
+  overwritten (`name (1).ext` instead), and partial files are deleted when a transfer fails.
+- The connection is encrypted and authenticated with UKEY2 (the PIN lets you check it). Like on
+  Android, any nearby device can *ask* to send while the PC is visible: choose Hidden when you
+  don't expect anything.
+- The root helpers only run through systemd; the polkit rule lets a local user start and stop
+  their own helper instances and nothing else. The values the phone provides (network name and
+  password) are passed to wpa_supplicant as arguments, never through a shell.
+- Found a vulnerability? Please report it privately through GitHub (Security → Report a
+  vulnerability) rather than in a public issue.
+
+## Configuration
+
+The app keeps its settings (name, download folder, visibility) in its own store. The engine
+also reads these environment variables (daemon: `~/.config/quickshare-direct/env`; helpers:
+`/etc/default/quickshare-direct`):
 
 | Variable | Default | Effect |
 |---|---|---|
-| `QSD_DIR` | XDG Downloads, else `~/Downloads` | download folder |
-| `QSD_NAME` | hostname | device name shown on the phone |
-| `QSD_PORT` | random | TCP port for incoming transfers |
-| `QSD_BWU_PORT` | random | TCP port for the Wi-Fi upgrade listener |
-| `QSD_CONSENT_TIMEOUT` | `60` (s) | seconds to answer Accept/Decline before auto-decline; also drives the GUI countdown |
-| `QSD_BWU` | `auto` | inbound upgrade preference: `lan` / `hotspot` forces one |
-| `QSD_BLE_SCAN` | passive BlueZ advertisement monitor | `discovery` = permanent LE discovery (may block bonded LE mice/keyboards reconnecting); `off` disables the listener |
-| `QSD_NO_BLE_SCAN` | unset | when set, disables sender BLE detection entirely |
-| `QSD_BT_CLASSIC` | unset | when set (`=1`), enables experimental Bluetooth Classic first contact |
-| `QSD_BLE_L2CAP` / `QSD_L2CAP_CHUNK` | on / default | send-path BLE L2CAP tuning (`=0` forces weave socket) |
-| `QSD_WEAVE_ATT` / `QSD_WEAVE_PACKET` | on / MTU default | GATT/weave transport tuning for experiments |
-| `QSD_SEND_MEDIUMS` | wifi_lan-first default | comma-separated outbound medium preference (`wifi_lan`, ...) |
-| `QS_SINGLE_CHANNEL` | `auto` | `always` = full speed when sending (may drop station); `never` = keep connection, fall back to Bluetooth |
-| `QSD_AP_IFACE` / `QSD_STA_IFACE` | `ap0` / auto | link interface names for the AP helper |
-| `QSD_AP_UNIT` / `QSD_JOIN_UNIT` | `quickshare-ap` / `quickshare-join` | systemd unit names for the root helpers |
-| `QSD_SYSTEMCTL` | `systemctl` | helper spawn command override |
-| `QSD_AP_CREDENTIALS` | `/run/quickshare/credentials` | credential drop path for the AP helper |
-| `QSD_JOIN_REQUEST` / `QSD_JOIN_RESULT` | `/run/quickshare-join/...` | request/result paths for the join helper |
-| `RUST_LOG` | `info` (`warn` for send/devices) | log filter |
+| `QSD_NAME` | hostname | device name shown on the phone (daemon) |
+| `QSD_DIR` | XDG Downloads | download folder (daemon) |
+| `QSD_PORT` / `QSD_BWU_PORT` | random (daemon unit: 46257 / 46258) | TCP ports for incoming transfers and the Wi-Fi upgrade |
+| `QSD_CONSENT_TIMEOUT` | `60` | seconds to accept before auto-decline |
+| `QSD_BWU` | `auto` | inbound upgrade: `lan` or `hotspot` forces one |
+| `QSD_BLE_SCAN` | passive monitor | `discovery` = permanent LE discovery (can stop bonded LE mice/keyboards from reconnecting); `off` disables it |
+| `QSD_BT_CLASSIC` | unset | `1` enables experimental Bluetooth Classic first contact |
+| `QS_SINGLE_CHANNEL` | `auto` | helpers: when the direct link needs a second channel, `always` leaves your Wi-Fi network during the transfer (full speed), `never` keeps it (Bluetooth fallback) |
+| `RUST_LOG` | `info` | log filter |
 
-Receiver file: `~/.config/quickshare-direct/env` (`QSD_NAME`, `QSD_DIR`, ...). Helper file:
-`/etc/default/quickshare-direct`.
+More options (link interfaces, unit names, BLE tuning) are documented in
+`core_lib/src/bin/quickshare-direct.rs` and `core_lib/src/hdl/`.
 
-### How it works / research notes
+## Build from source
 
-[docs/DEV_NOTES.md](docs/DEV_NOTES.md) (findings, phone logs, protocol details) and
-[docs/BLE_RECEIVER_DISCOVERY.md](docs/BLE_RECEIVER_DISCOVERY.md) (the BLE receiver path).
+See [BUILD.md](BUILD.md): system packages for Fedora and Debian/Ubuntu, then `make` for the
+daemon and `pnpm install && pnpm tauri build` in `app/main` for the app.
 
-Releases (this fork): pushing a `v*.*.*` tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds the Tauri GUI bundles (`.deb`, `.rpm`, `.AppImage`) and the `directdrop-cli-linux-x86_64.tar.gz` daemon tarball and publishes them to the GitHub Release — installable via `get-directdrop.sh` above. Upstream daemon packages keep their own flow: CI (`.github/workflows/packages.yml`) builds and install-tests the packages on every push; bumping `VERSION` on `main` publishes the release `qsd-v<VERSION>`.
+## Project layout
 
-Repository layout: `core_lib` (library + the `quickshare-direct` binary) and `packaging/`; that's
-all the packages, the NixOS module and CI build. `app/main/` is this fork's reactivated desktop
-GUI (Tauri + Vue): it wraps `core_lib` in-process via `src-tauri/src/dto.rs` + `bridge.rs` and the
-`src/types/qsd.ts` contract, without touching core. Other upstream leftovers (`snap/`, `BUILD.md`,
-`CHANGELOG.md`, release-please, the `build`/`lint` workflows) still refer to upstream's `master`.
+```
+Android phone ──BLE / Wi-Fi──▶ core_lib (rqs_lib + quickshare-direct daemon)
+                                   ▲
+                    in-process     │  app/main/src-tauri: dto.rs + bridge.rs
+                                   ▼
+                               Vue 3 GUI (app/main/src)
+```
 
-Development (headless): `nix develop`, then in `core_lib`: `cargo run --bin quickshare-direct`
-(env: `QSD_DIR`, `QSD_NAME`, `QSD_PORT`, `QSD_BWU_PORT`, `QSD_BWU=lan|hotspot`, `RUST_LOG`).
-Development (GUI): see "Running the GUI from source" above.
+- `core_lib/`: the Quick Share engine (`rqs_lib`) and the `quickshare-direct` daemon.
+- `app/main/`: the DirectDrop desktop app (Tauri 2, Vue 3, Pinia, Tailwind). It runs `rqs_lib`
+  in-process; `src-tauri/src/dto.rs` is the only wire format between Rust and the UI, mirrored in
+  `src/types/qsd.ts`.
+- `packaging/`: root helpers, systemd units, polkit rule, NetworkManager/firewall drop-ins.
+- `docs/DEV_NOTES.md`, `docs/BLE_RECEIVER_DISCOVERY.md`: protocol findings and measurements.
+- `app/legacy/`, `snap/`, `CHANGELOG.md`, release-please and the `build`/`lint` workflows are
+  RQuickShare leftovers, not used by DirectDrop. DirectDrop's changes are in
+  [docs/CHANGELOG-directdrop.md](docs/CHANGELOG-directdrop.md).
 
----
+## Credits
 
-<div align="center">
+- **[RQuickShare](https://github.com/Martichou/rquickshare)** by Martin André (Martichou) and
+  contributors such as nozwock and Martin Alderson: the Rust implementation of the Quick Share
+  protocol (`rqs_lib`) and the original Tauri app.
+- **[quickshare-direct](https://github.com/papshmeare/quickshare-direct)** by papshmeare: the
+  Bluetooth LE receiver and sender, the Wi-Fi Direct and hotspot upgrade, the root helpers and
+  polkit rule, the daemon and its packages.
+- **DirectDrop** by [Matteo Trossi](https://github.com/DeveloperMatt02): the desktop app
+  (`app/main`: Tauri 2 + Vue 3 GUI and the in-process Rust bridge), sending over Bluetooth from
+  the app, engine fixes (mDNS/BLE announcements that restart themselves, cleanup of partial files,
+  a GATT server restart loop, safe handling of received file names), the release workflow and the
+  installer.
+- The Quick Share protocol definitions come from Google's Nearby project (Apache-2.0).
 
-## ⭐ Show your support
+DirectDrop is an independent project, not affiliated with or endorsed by Google. Quick Share is
+a trademark of Google LLC.
 
-If DirectDrop gets your files to your phone without touching the router, give it a star — it helps a lot.
+## License
 
-<a href="https://github.com/DeveloperMatt02/DirectDrop/stargazers"><img src="https://img.shields.io/github/stars/DeveloperMatt02/DirectDrop?style=social" alt="star this repo" /></a>
-
-<a href="https://star-history.com/#DeveloperMatt02/DirectDrop&Date"><img src="https://api.star-history.com/svg?repos=DeveloperMatt02/DirectDrop&type=Date" width="600" alt="star history chart" /></a>
-
-Found a bug? [Open an issue](https://github.com/DeveloperMatt02/DirectDrop/issues/new) — pull requests welcome.
-
-</div>
+[GPL-3.0](LICENSE), like RQuickShare and quickshare-direct.

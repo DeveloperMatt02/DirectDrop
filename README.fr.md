@@ -10,6 +10,8 @@
   <a href="README.ja.md"><img src="https://img.shields.io/badge/日本語-JA-555?style=flat-square" alt="日本語" /></a>
 </div>
 
+> **Note :** cette traduction correspond à la v0.13.0 et certaines instructions (installation, limitations) sont obsolètes. Le [README en anglais](README.md) fait foi.
+
 <div align="center">
   <img src="app/main/src-tauri/icons/128x128.png" width="128" alt="icône DirectDrop" />
   <h1>DirectDrop</h1>
