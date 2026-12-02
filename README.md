@@ -154,8 +154,6 @@ quickshare-direct devices                       # list phones in Receive mode
 - **A pairing request can appear when the phone sends to the PC**, if BlueZ runs with
   `Experimental = true` in `/etc/bluetooth/main.conf`: also set `Client = false` in its `[GATT]`
   section, then `sudo systemctl restart bluetooth`. Decline the pairing; Quick Share doesn't need it.
-- **A transfer that loses its link can stay "in progress"** until you cancel it; an inactivity
-  timeout is being tested.
 - **Firewalls:** the app listens on a random TCP port. If your firewall blocks incoming
   connections (for example ufw enabled, or a firewalld zone without the 1025-65535 range that
   Fedora Workstation opens), same-network transfers fail; Bluetooth and Wi-Fi Direct are not

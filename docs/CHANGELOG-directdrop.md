@@ -16,6 +16,9 @@ left it. Tags `v0.2.0`–`v0.11.5` and `v0.1.0` in this repository also belong t
 
 ### Fixed
 
+- Transfers that lose their link no longer stay "in progress": a session ends after 30 s
+  without traffic, cancelling closes it even when the link is stuck, and a dropped Bluetooth LE or
+  RFCOMM link is reported as disconnected.
 - `get-directdrop.sh --cli` failed on Fedora and Debian/Ubuntu (it looked for a daemon package that
   DirectDrop releases don't ship); it now installs the daemon from the release tarball.
 - `sudo make install` in the release tarball stopped with "run 'make' first"; the Makefile now
