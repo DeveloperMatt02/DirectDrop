@@ -21,7 +21,9 @@ use tokio::sync::broadcast::error::TryRecvError;
 use tokio::sync::broadcast::{Receiver, Sender};
 
 use super::info::{InternalFileInfo, TransferMetadata, TransferPayload, TransferPayloadKind};
-use super::{InnerState, TransferState, TransportInfo};
+use super::{
+    DISCONNECT_GRACE, IDLE_TIMEOUT, InnerState, TransferState, TransportInfo, read_exact_or_stall, write_all_or_stall,
+};
 #[cfg(all(feature = "experimental", target_os = "linux"))]
 use super::{TransportMedium, TransportReason};
 use crate::channel::{self, ChannelMessage, MessageClient, TransferAction, TransferKind};
@@ -82,6 +84,9 @@ pub struct OutboundRequest<S = TcpStream> {
     chunk_size: usize,
     /// On a Bluetooth link (set by the send driver, cleared by a bandwidth upgrade).
     slow_link: bool,
+    /// Last time bytes moved on the link: bytes read, and while sending files also bytes written
+    /// (the phone can stay silent through a long Bluetooth send). See handle().
+    last_activity: tokio::time::Instant,
     /// The receiver's Wi-Fi Direct group / hotspot we joined for the upgrade (left on drop).
     #[cfg(all(feature = "experimental", target_os = "linux"))]
     joined: Option<crate::hdl::JoinGuard>,
@@ -128,12 +133,29 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
             files_held: false,
             chunk_size: DEFAULT_CHUNK_SIZE,
             slow_link: false,
+            last_activity: tokio::time::Instant::now(),
             #[cfg(all(feature = "experimental", target_os = "linux"))]
             joined: None,
         }
     }
 
     pub async fn handle(&mut self) -> Result<(), anyhow::Error> {
+        // After the introduction the phone waits for its user to tap Accept and has nothing to
+        // say meanwhile, so the idle limit only starts counting once its answer arrives.
+        let idle_check = self.state.state != TransferState::SentIntroduction;
+        let idle_deadline = self.last_activity + IDLE_TIMEOUT;
+        let r = self.handle_inner(idle_check, idle_deadline).await;
+        if !idle_check {
+            self.last_activity = tokio::time::Instant::now();
+        }
+        r
+    }
+
+    async fn handle_inner(
+        &mut self,
+        idle_check: bool,
+        idle_deadline: tokio::time::Instant,
+    ) -> Result<(), anyhow::Error> {
         // Buffer for the 4-byte length
         let mut length_buf = [0u8; 4];
 
@@ -155,7 +177,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
                                         },
                                         true,
                                     ).await;
-                                    self.disconnection().await?;
+                                    self.disconnection_best_effort().await;
                                     return Err(anyhow!(crate::errors::AppError::NotAnError));
                                 },
                                 _ => {}
@@ -169,8 +191,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
             },
             h = stream_read_exact(&mut self.socket, &mut length_buf) => {
                 h?;
+                self.last_activity = tokio::time::Instant::now();
 
                 self._handle(length_buf).await?
+            }
+            _ = tokio::time::sleep_until(idle_deadline), if idle_check => {
+                return Err(anyhow!(
+                    "no data from the receiver for {}s ({:?})",
+                    IDLE_TIMEOUT.as_secs(),
+                    self.state.state
+                ));
             }
         }
 
@@ -187,7 +217,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
 
         // Allocate buffer for the actual message and read it
         let mut frame_data = vec![0u8; msg_length];
-        stream_read_exact(&mut self.socket, &mut frame_data).await?;
+        read_exact_or_stall(&mut self.socket, &mut frame_data).await?;
+        self.last_activity = tokio::time::Instant::now();
 
         let current_state = &self.state;
         // Now determine what will be the request type based on current state
@@ -895,7 +926,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
                                             true,
                                         )
                                         .await;
-                                        self.disconnection().await?;
+                                        self.disconnection_best_effort().await;
                                         break 'send_all_files;
                                     }
                                     _ => {}
@@ -1108,6 +1139,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
         }
 
         Ok(())
+    }
+
+    /// Tell the peer we are leaving, without waiting on a stuck link: the session ends locally
+    /// (state, partial files) whether or not the frame goes out.
+    async fn disconnection_best_effort(&mut self) {
+        match tokio::time::timeout(DISCONNECT_GRACE, self.disconnection()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => debug!("disconnection frame not sent: {e}"),
+            Err(_) => debug!("disconnection frame not sent within {DISCONNECT_GRACE:?}"),
+        }
     }
 
     async fn disconnection(&mut self) -> Result<(), anyhow::Error> {
@@ -1400,8 +1441,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
         prefixed_length.extend_from_slice(&length_bytes);
         prefixed_length.extend_from_slice(&data);
 
-        self.socket.write_all(&prefixed_length).await?;
-        self.socket.flush().await?;
+        write_all_or_stall(&mut self.socket, &prefixed_length).await?;
+        if self.state.state == TransferState::SendingFiles {
+            self.last_activity = tokio::time::Instant::now();
+        }
 
         Ok(())
     }
@@ -1534,6 +1577,8 @@ impl OutboundRequest<crate::hdl::MigratableStream> {
         let current = self.state.transport.as_ref().map_or(TransportMedium::Ble, |t| t.medium);
         let offered = TransportMedium::from_upgrade(info.medium());
         let r = self.try_bwu(info).await;
+        // The upgrade has its own timeouts and can take longer than IDLE_TIMEOUT.
+        self.last_activity = tokio::time::Instant::now();
         let upgraded = matches!(self.socket, crate::hdl::MigratableStream::Tcp(_));
         let transport = match (&r, offered) {
             (_, Some(m)) if upgraded => TransportInfo::new(m, expected, None),
@@ -1748,4 +1793,111 @@ async fn read_frame_on<R: AsyncRead + Unpin>(r: &mut R) -> Result<Vec<u8>, anyho
     let mut buf = vec![0u8; len];
     stream_read_exact(r, &mut buf).await?;
     Ok(buf)
+}
+
+#[cfg(test)]
+mod idle_tests {
+    use super::*;
+    use crate::utils::DeviceType;
+
+    /// A session whose receiver is still connected but never sends anything.
+    fn silent_session(
+        state: TransferState,
+    ) -> (OutboundRequest<tokio::io::DuplexStream>, tokio::io::DuplexStream) {
+        let (tx, _) = tokio::sync::broadcast::channel(8);
+        let (sock, peer) = tokio::io::duplex(64 * 1024);
+        let mut or = OutboundRequest::new(
+            *b"TEST",
+            sock,
+            "test".to_string(),
+            tx,
+            OutboundPayload::Files(Vec::new()),
+            RemoteDeviceInfo {
+                name: "phone".into(),
+                device_type: DeviceType::Phone,
+            },
+        );
+        or.state.state = state;
+        (or, peer)
+    }
+
+    async fn run_until_error(or: &mut OutboundRequest<tokio::io::DuplexStream>) {
+        while or.handle().await.is_ok() {}
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn silent_receiver_ends_the_session() {
+        let (mut or, _peer) = silent_session(TransferState::SentUkeyClientInit);
+        let start = tokio::time::Instant::now();
+
+        run_until_error(&mut or).await;
+
+        assert_eq!(start.elapsed(), IDLE_TIMEOUT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waiting_for_accept_has_no_idle_limit() {
+        let (mut or, _peer) = silent_session(TransferState::SentIntroduction);
+
+        let r = tokio::time::timeout(IDLE_TIMEOUT * 4, run_until_error(&mut or)).await;
+
+        assert!(r.is_err(), "the session ended while the phone's user decided");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bytes_written_while_sending_files_count_as_activity() {
+        let (mut or, _peer) = silent_session(TransferState::SendingFiles);
+        let start = tokio::time::Instant::now();
+        tokio::time::sleep(IDLE_TIMEOUT - Duration::from_secs(10)).await;
+        or.send_frame(vec![0u8; 16]).await.unwrap();
+
+        run_until_error(&mut or).await;
+
+        assert_eq!(start.elapsed(), IDLE_TIMEOUT * 2 - Duration::from_secs(10));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bytes_written_during_the_handshake_do_not_count() {
+        let (mut or, _peer) = silent_session(TransferState::SentUkeyClientInit);
+        let start = tokio::time::Instant::now();
+        tokio::time::sleep(IDLE_TIMEOUT - Duration::from_secs(10)).await;
+        or.send_frame(vec![0u8; 16]).await.unwrap();
+
+        run_until_error(&mut or).await;
+
+        assert_eq!(start.elapsed(), IDLE_TIMEOUT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancel_on_a_stuck_link_still_closes_locally() {
+        let (tx, _) = tokio::sync::broadcast::channel(8);
+        // The receiver never reads and the link holds one byte: the disconnection can't go out.
+        let (sock, _peer) = tokio::io::duplex(1);
+        let mut or = OutboundRequest::new(
+            *b"TEST",
+            sock,
+            "test".to_string(),
+            tx.clone(),
+            OutboundPayload::Files(Vec::new()),
+            RemoteDeviceInfo {
+                name: "phone".into(),
+                device_type: DeviceType::Phone,
+            },
+        );
+        or.state.state = TransferState::SentIntroduction;
+        or.state.encryption_done = false;
+        tx.send(ChannelMessage {
+            id: "test".into(),
+            msg: channel::Message::Lib { action: TransferAction::TransferCancel },
+        })
+        .unwrap();
+        let start = tokio::time::Instant::now();
+
+        let e = or.handle().await.unwrap_err();
+
+        assert!(matches!(e.downcast_ref(), Some(crate::errors::AppError::NotAnError)));
+        // Not the IDLE_TIMEOUT write stall: the grace is what ended the wait.
+        assert!((DISCONNECT_GRACE..DISCONNECT_GRACE + Duration::from_secs(1)).contains(&start.elapsed()));
+        assert_eq!(or.state.state, TransferState::Cancelled);
+    }
 }

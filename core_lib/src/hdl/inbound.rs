@@ -18,7 +18,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::broadcast::{Receiver, Sender};
 
-use super::{InnerState, TransferState, TransportInfo, TransportMedium};
+use super::{
+    DISCONNECT_GRACE, IDLE_TIMEOUT, InnerState, TransferState, TransportInfo, TransportMedium, read_exact_or_stall,
+    write_all_or_stall,
+};
 use crate::channel::{self, ChannelMessage, MessageClient, TransferAction, TransferKind};
 use crate::hdl::TextPayloadInfo;
 use crate::hdl::info::{InternalFileInfo, TransferMetadata, TransferPayload, TransferPayloadKind};
@@ -397,6 +400,167 @@ mod inbound_cleanup_tests {
         assert!(!dir.join("partial.bin").exists());
         std::fs::remove_dir(&dir).unwrap();
     }
+
+    /// A session whose peer is still connected but never sends anything.
+    fn silent_session(
+        state: TransferState,
+    ) -> (InboundRequest<tokio::io::DuplexStream>, tokio::io::DuplexStream, Sender<ChannelMessage>, PathBuf)
+    {
+        let (tx, _) = tokio::sync::broadcast::channel(64);
+        let (sock, peer) = tokio::io::duplex(1024);
+        let mut ir = InboundRequest::new(sock, "test".to_string(), tx.clone());
+        ir.state.state = state;
+        let dir = fresh_temp_dir();
+        let (id, info) = entry(&dir, "partial.bin", 3, true);
+        ir.state.transferred_files.insert(id, info);
+        (ir, peer, tx, dir)
+    }
+
+    async fn run_until_error(ir: &mut InboundRequest<tokio::io::DuplexStream>) -> anyhow::Error {
+        loop {
+            if let Err(e) = ir.handle().await {
+                return e;
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn silent_peer_ends_the_session_and_removes_partial_files() {
+        let (mut ir, _peer, _tx, dir) = silent_session(TransferState::ReceivingFiles);
+        let start = tokio::time::Instant::now();
+
+        run_until_error(&mut ir).await;
+
+        assert_eq!(start.elapsed(), IDLE_TIMEOUT);
+        assert!(!dir.join("partial.bin").exists());
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn other_transfers_messages_do_not_restart_the_idle_timer() {
+        let (mut ir, _peer, tx, dir) = silent_session(TransferState::ReceivingFiles);
+        let chatter = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let _ = tx.send(ChannelMessage {
+                    id: "another-transfer".into(),
+                    msg: channel::Message::Lib { action: TransferAction::TransferCancel },
+                });
+            }
+        });
+        let start = tokio::time::Instant::now();
+
+        run_until_error(&mut ir).await;
+
+        assert_eq!(start.elapsed(), IDLE_TIMEOUT);
+        chatter.abort();
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waiting_for_consent_has_no_idle_limit() {
+        let (mut ir, _peer, _tx, dir) = silent_session(TransferState::WaitingForUserConsent);
+
+        let r = tokio::time::timeout(IDLE_TIMEOUT * 4, run_until_error(&mut ir)).await;
+
+        assert!(r.is_err(), "the session ended while waiting for the user");
+        drop(ir);
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_limit_counts_from_the_end_of_consent() {
+        let (mut ir, _peer, tx, dir) = silent_session(TransferState::WaitingForUserConsent);
+        // The user answers after twice the idle limit; the answer wakes the channel branch.
+        tokio::spawn(async move {
+            tokio::time::sleep(IDLE_TIMEOUT * 2).await;
+            let _ = tx.send(ChannelMessage {
+                id: "another-transfer".into(),
+                msg: channel::Message::Lib { action: TransferAction::ConsentAccept },
+            });
+        });
+        ir.handle().await.unwrap();
+        ir.state.state = TransferState::ReceivingFiles;
+        let start = tokio::time::Instant::now();
+
+        run_until_error(&mut ir).await;
+
+        assert_eq!(start.elapsed(), IDLE_TIMEOUT);
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    /// The state updates the clients got.
+    fn reported_states(rx: &mut tokio::sync::broadcast::Receiver<ChannelMessage>) -> Vec<TransferState> {
+        let mut states = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            if let channel::Message::Client(MessageClient { state: Some(s), .. }) = m.msg {
+                states.push(s);
+            }
+        }
+        states
+    }
+
+    #[tokio::test]
+    async fn link_lost_mid_transfer_reports_disconnected() {
+        // What a BLE session sees when a notify fails: the bridge drops its end of the duplex.
+        let (mut ir, peer, tx, dir) = silent_session(TransferState::ReceivingFiles);
+        let mut rx = tx.subscribe();
+        drop(peer);
+
+        let e = run_until_error(&mut ir).await;
+        ir.report_disconnected(&e);
+
+        assert_eq!(reported_states(&mut rx), vec![TransferState::Disconnected]);
+        assert!(!dir.join("partial.bin").exists());
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn nothing_reported_when_the_end_was_already_shown() {
+        for (state, e) in [
+            (TransferState::Cancelled, anyhow!(crate::errors::AppError::NotAnError)),
+            (TransferState::Finished, anyhow!("eof")),
+            (TransferState::Initial, anyhow!("eof")),
+        ] {
+            let (ir, dir) = session_with_state(state);
+            let mut rx = ir.sender.subscribe();
+
+            ir.report_disconnected(&e);
+
+            assert!(reported_states(&mut rx).is_empty());
+            drop(ir);
+            let _ = std::fs::remove_file(dir.join("partial.bin"));
+            std::fs::remove_dir(&dir).unwrap();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancel_on_a_stuck_link_still_closes_locally() {
+        let (tx, _) = tokio::sync::broadcast::channel(8);
+        // The peer never reads and the link holds one byte: the disconnection frame can't go out.
+        let (sock, _peer) = tokio::io::duplex(1);
+        let mut ir = InboundRequest::new(sock, "test".to_string(), tx.clone());
+        ir.state.state = TransferState::ReceivingFiles;
+        ir.state.encryption_done = false;
+        let dir = fresh_temp_dir();
+        let (id, info) = entry(&dir, "partial.bin", 3, true);
+        ir.state.transferred_files.insert(id, info);
+        tx.send(ChannelMessage {
+            id: "test".into(),
+            msg: channel::Message::Lib { action: TransferAction::TransferCancel },
+        })
+        .unwrap();
+        let start = tokio::time::Instant::now();
+
+        let e = ir.handle().await.unwrap_err();
+
+        assert!(matches!(e.downcast_ref(), Some(crate::errors::AppError::NotAnError)));
+        // Not the IDLE_TIMEOUT write stall: the grace is what ended the wait.
+        assert!((DISCONNECT_GRACE..DISCONNECT_GRACE + Duration::from_secs(1)).contains(&start.elapsed()));
+        assert_eq!(ir.state.state, TransferState::Cancelled);
+        assert!(!dir.join("partial.bin").exists());
+        std::fs::remove_dir(&dir).unwrap();
+    }
 }
 
 /// Pick the on-disk name for a received file: keep the sender's name, but if its
@@ -638,6 +802,10 @@ pub struct InboundRequest<S = TcpStream> {
     /// Length prefix of the next frame, filled by cancel-safe partial reads (see handle()).
     len_buf: [u8; 4],
     len_have: usize,
+    /// Last time bytes arrived from the peer: the session ends `IDLE_TIMEOUT` after it (see
+    /// handle_event()). Kept here rather than as a timeout around the socket read, which the
+    /// channel branch would restart many times a second.
+    last_activity: tokio::time::Instant,
     /// The sender's Wi-Fi IPv4 address from its ConnectionRequest (MediumMetadata), if it
     /// has one: decides between a WIFI_LAN and a WIFI_HOTSPOT bandwidth upgrade.
     peer_ip: Option<[u8; 4]>,
@@ -711,6 +879,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
             bwu_pending: false,
             len_buf: [0; 4],
             len_have: 0,
+            last_activity: tokio::time::Instant::now(),
             peer_ip: None,
             peer_mediums: Vec::new(),
             #[cfg(all(feature = "experimental", target_os = "linux"))]
@@ -718,6 +887,26 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
             #[cfg(all(feature = "experimental", target_os = "linux"))]
             hotspot_task: None,
         }
+    }
+
+    /// Called by the session loops once handle() failed with `e`: tells the clients the transfer
+    /// is over, unless it already said so (decline, cancel: NotAnError), finished, or never got
+    /// past the first frame (nothing was shown).
+    pub fn report_disconnected(&self, e: &anyhow::Error) {
+        if matches!(e.downcast_ref(), Some(crate::errors::AppError::NotAnError))
+            || matches!(self.state.state, TransferState::Initial | TransferState::Finished)
+        {
+            return;
+        }
+        let _ = self.sender.send(ChannelMessage {
+            id: self.state.id.clone(),
+            msg: channel::Message::Client(MessageClient {
+                kind: TransferKind::Inbound,
+                state: Some(TransferState::Disconnected),
+                metadata: Default::default(),
+                transport: self.state.transport.clone(),
+            }),
+        });
     }
 
     /// Enable Wi-Fi bandwidth upgrade for this (BLE) session.
@@ -924,6 +1113,23 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
         // read_exact() would drop the bytes already read and desync the stream (transfers then
         // stalled at a random point). A single read() either completes or reads nothing, so the
         // length prefix is accumulated in self.len_buf across calls.
+        //
+        // While the user decides on Accept/Decline the phone has nothing to say, so the idle limit
+        // only starts counting once that is over (Accept arrives in this call's channel branch).
+        let idle_check = self.state.state != TransferState::WaitingForUserConsent;
+        let idle_deadline = self.last_activity + IDLE_TIMEOUT;
+        let r = self.handle_event_inner(idle_check, idle_deadline).await;
+        if !idle_check {
+            self.last_activity = tokio::time::Instant::now();
+        }
+        r
+    }
+
+    async fn handle_event_inner(
+        &mut self,
+        idle_check: bool,
+        idle_deadline: tokio::time::Instant,
+    ) -> Result<(), anyhow::Error> {
         tokio::select! {
             i = self.receiver.recv() => {
                 match i {
@@ -958,7 +1164,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                                         },
                                         true,
                                     ).await;
-                                    self.disconnection().await?;
+                                    self.disconnection_best_effort().await;
                                     return Err(anyhow!(crate::errors::AppError::NotAnError));
                                 },
                             }
@@ -975,12 +1181,20 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                 if n == 0 {
                     return Err(anyhow!(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)));
                 }
+                self.last_activity = tokio::time::Instant::now();
                 self.len_have += n;
                 if self.len_have == 4 {
                     self.len_have = 0;
                     let length_buf = self.len_buf;
                     self._handle(length_buf).await?
                 }
+            }
+            _ = tokio::time::sleep_until(idle_deadline), if idle_check => {
+                return Err(anyhow!(
+                    "no data from the peer for {}s ({:?})",
+                    IDLE_TIMEOUT.as_secs(),
+                    self.state.state
+                ));
             }
         }
 
@@ -997,7 +1211,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
 
         // Allocate buffer for the actual message and read it
         let mut frame_data = vec![0u8; msg_length];
-        stream_read_exact(&mut self.socket, &mut frame_data).await?;
+        read_exact_or_stall(&mut self.socket, &mut frame_data).await?;
+        self.last_activity = tokio::time::Instant::now();
 
         let current_state = &self.state;
         // Now determine what will be the request type based on current state
@@ -1937,6 +2152,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
         Ok(())
     }
 
+    /// Tell the peer we are leaving, without waiting on a stuck link: the session ends locally
+    /// (state, partial files) whether or not the frame goes out.
+    async fn disconnection_best_effort(&mut self) {
+        match tokio::time::timeout(DISCONNECT_GRACE, self.disconnection()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => debug!("disconnection frame not sent: {e}"),
+            Err(_) => debug!("disconnection frame not sent within {DISCONNECT_GRACE:?}"),
+        }
+    }
+
     async fn disconnection(&mut self) -> Result<(), anyhow::Error> {
         let frame = location_nearby_connections::OfflineFrame {
             version: Some(location_nearby_connections::offline_frame::Version::V1.into()),
@@ -2265,8 +2490,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
         prefixed_length.extend_from_slice(&length_bytes);
         prefixed_length.extend_from_slice(&data);
 
-        self.socket.write_all(&prefixed_length).await?;
-        self.socket.flush().await?;
+        write_all_or_stall(&mut self.socket, &prefixed_length).await?;
 
         Ok(())
     }
@@ -2330,6 +2554,8 @@ impl InboundRequest<crate::hdl::MigratableStream> {
         let expected = self.bwu_expected_medium();
         let current = self.state.transport.as_ref().map_or(TransportMedium::Ble, |t| t.medium);
         let r = self.try_bwu().await;
+        // The upgrade has its own timeouts and can take longer than IDLE_TIMEOUT.
+        self.last_activity = tokio::time::Instant::now();
         let transport = match &r {
             Ok(None) => {
                 let medium = match &self.hotspot {

@@ -271,6 +271,7 @@ async fn weave_session(
                 if !matches!(e.downcast_ref(), Some(AppError::NotAnError)) {
                     debug!("{INNER_NAME}: weave inbound ended: {e}");
                 }
+                ir.report_disconnected(&e);
                 break;
             }
             // Once the encrypted connection is up, upgrade the payload to Wi-Fi.
@@ -372,6 +373,8 @@ async fn weave_session(
                                 send_counter = send_counter.wrapping_add(1);
                                 if let Err(e) = notifier.notify(wp).await {
                                     error!("{INNER_NAME}: weave: notify failed: {e}");
+                                    // Dropping the duplex ends the inbound session (EOF), which
+                                    // reports Disconnected and removes the partial files.
                                     return;
                                 }
                                 off = end;

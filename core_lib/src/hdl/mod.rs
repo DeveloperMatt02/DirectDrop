@@ -49,6 +49,8 @@ pub use rfcomm::*;
 mod migratable;
 #[cfg(all(feature = "experimental", target_os = "linux"))]
 pub use migratable::*;
+mod idle;
+pub(crate) use idle::*;
 mod inbound;
 pub use inbound::*;
 pub mod info;
