@@ -25,7 +25,7 @@ const bleFallback: TransportDto = {
 function view(
 	state: TransferStateDto,
 	kind: TransferKindDto = 'Inbound',
-	opts: { id?: string; files?: string[]; total?: number; ack?: number; transport?: TransportDto | null } = {},
+	opts: { id?: string; files?: string[]; total?: number; ack?: number; pin?: string | null; transport?: TransportDto | null } = {},
 ): TransferView {
 	const id = opts.id ?? 'rx-1';
 	const total = opts.total ?? 4 * MB;
@@ -36,7 +36,7 @@ function view(
 		metadata: {
 			id,
 			source: { name: 'Pixel 10', device_type: 'Phone' },
-			pin_code: null,
+			pin_code: opts.pin ?? null,
 			payload_kind: 'Files',
 			payload_preview: null,
 			files: opts.files ?? ['photo.jpg'],
@@ -135,6 +135,18 @@ describe('transfer row', () => {
 		expect(html).toContain('CANCELLED');
 		expect(html).toMatch(button('CLEAR'));
 		expect(html).not.toMatch(button('CANCEL'));
+	});
+
+	test('outbound SentIntroduction: shows WAITING FOR peer, PIN and CANCEL, no progressbar', async () => {
+		const html = await render(TransferCard, {
+			transfer: view('SentIntroduction', 'Outbound', { ack: 0, pin: '8841' }),
+		});
+		expect(html).toContain('WAITING FOR');
+		expect(html).toContain('WAITING FOR ACCEPT ON PIXEL 10');
+		expect(html).toContain('8841');
+		expect(html).toMatch(button('CANCEL'));
+		expect(html).not.toContain('role="progressbar"');
+		expect(html).not.toContain('SENDING TO');
 	});
 
 	test('outbound sending: TX speed and CANCEL, no open buttons', async () => {

@@ -182,7 +182,6 @@ export const TERMINAL_STATES: ReadonlySet<TransferStateDto> = new Set([
 ]);
 
 export const ACTIVE_PROGRESS_STATES: ReadonlySet<TransferStateDto> = new Set([
-	'SentIntroduction',
 	'SendingFiles',
 	'ReceivingFiles',
 ]);

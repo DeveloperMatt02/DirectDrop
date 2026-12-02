@@ -45,6 +45,7 @@ struct ProgressEntry {
     state: crate::dto::TransferStateDto,
     ack_bytes: u64,
     total_bytes: u64,
+    pin_code: Option<String>,
     transport: Option<crate::dto::TransportDto>,
     at: Instant,
 }
@@ -82,6 +83,7 @@ fn spawn_transfer_task(app_handle: &AppHandle) {
                 .as_ref()
                 .map(|m| (m.ack_bytes, m.total_bytes))
                 .unwrap_or((0, 0));
+            let pin = transfer.metadata.as_ref().and_then(|m| m.pin_code.clone());
 
             if tstate == crate::dto::TransferStateDto::WaitingForUserConsent {
                 // Dedup: una sola notifica + un solo timer per `id`.
@@ -95,6 +97,7 @@ fn spawn_transfer_task(app_handle: &AppHandle) {
                         state: tstate,
                         ack_bytes: ack,
                         total_bytes: total,
+                        pin_code: pin.clone(),
                         transport: transfer.transport.clone(),
                         at: Instant::now(),
                     },
@@ -106,7 +109,6 @@ fn spawn_transfer_task(app_handle: &AppHandle) {
                     .and_then(|m| m.source.as_ref())
                     .map(|s| s.name.clone())
                     .unwrap_or_else(|| "a nearby device".to_string());
-                let pin = transfer.metadata.as_ref().and_then(|m| m.pin_code.clone());
                 send_request_notification(name, pin, id.clone(), &capp);
                 emit_transfer(&capp, &transfer);
                 // Timeout consenso con auto-decline (default 60 s).
@@ -145,18 +147,20 @@ fn spawn_transfer_task(app_handle: &AppHandle) {
                 continue;
             }
 
-            // Dedup + throttle progress (§2.4). Un cambio di mezzo passa sempre.
+            // Dedup + throttle progress (§2.4). Un cambio di mezzo o di PIN passa sempre.
             match last.get(&id) {
                 Some(prev)
                     if prev.state == tstate
                         && prev.ack_bytes == ack
                         && prev.total_bytes == total
+                        && prev.pin_code == pin
                         && prev.transport == transfer.transport =>
                 {
                     continue;
                 }
                 Some(prev)
                     if prev.state == tstate
+                        && prev.pin_code == pin
                         && prev.transport == transfer.transport
                         && ack.saturating_sub(prev.ack_bytes) < dto::PROGRESS_BYTES_STEP
                         && prev.at.elapsed() < dto::PROGRESS_MIN_INTERVAL =>
@@ -171,6 +175,7 @@ fn spawn_transfer_task(app_handle: &AppHandle) {
                     state: tstate,
                     ack_bytes: ack,
                     total_bytes: total,
+                    pin_code: pin,
                     transport: transfer.transport.clone(),
                     at: Instant::now(),
                 },

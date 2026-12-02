@@ -24,16 +24,16 @@ const meta = computed(() => props.transfer.metadata);
 const deviceName = computed(() => meta.value?.source?.name ?? 'UNKNOWN');
 const files = computed(() => meta.value?.files ?? []);
 const isConsent = computed(() => t.value.state === 'WaitingForUserConsent' && t.value.kind !== 'Outbound');
-/** Outbound waiting-for-phone-accept: handshake transients o WaitingForUserConsent
+/** Outbound waiting-for-phone-accept: handshake transients, SentIntroduction o WaitingForUserConsent
  *  su un Outbound (il PIN si verifica sul telefono, nessun Accept/Decline qui). */
 const isOutboundWaiting = computed(() =>
 	t.value.kind === 'Outbound'
-	&& (t.value.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.value.state)),
+	&& (t.value.state === 'SentIntroduction' || t.value.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.value.state)),
 );
 const outboundPeer = computed(() => meta.value?.source?.name ?? deviceName.value);
 const outboundPin = computed(() => meta.value?.pin_code ?? null);
-const isActive = computed(() => ['SentIntroduction', 'SendingFiles', 'ReceivingFiles'].includes(t.value.state));
-const isSending = computed(() => ['SentIntroduction', 'SendingFiles'].includes(t.value.state));
+const isActive = computed(() => ['SendingFiles', 'ReceivingFiles'].includes(t.value.state));
+const isSending = computed(() => t.value.state === 'SendingFiles');
 const isFinished = computed(() => t.value.state === 'Finished');
 const isTerminalError = computed(() => ['Cancelled', 'Rejected', 'Disconnected'].includes(t.value.state));
 const isInbound = computed(() => t.value.kind === 'Inbound');
@@ -59,7 +59,7 @@ const status = computed(() => {
 	if (st === 'Rejected') return { label: 'DECLINED', cls: 'text-cancel' };
 	if (st === 'Disconnected') return { label: 'LINK LOST', cls: 'text-cancel' };
 	if (isActive.value) return { label: `${Math.round(frac.value * 100)}%`, cls: dir };
-	if (isOutboundWaiting.value && st === 'WaitingForUserConsent') return { label: 'WAITING', cls: 'text-dim' };
+	if (isOutboundWaiting.value && (st === 'SentIntroduction' || st === 'WaitingForUserConsent')) return { label: 'WAITING', cls: 'text-dim' };
 	return { label: 'HANDSHAKE', cls: 'text-dim' };
 });
 

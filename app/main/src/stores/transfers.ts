@@ -50,6 +50,7 @@ export const useTransfersStore = defineStore('transfers', () => {
 			prev.state === dto.state &&
 			(prev.metadata?.ack_bytes ?? 0) === (dto.metadata?.ack_bytes ?? 0) &&
 			(prev.metadata?.total_bytes ?? 0) === (dto.metadata?.total_bytes ?? 0) &&
+			(prev.metadata?.pin_code ?? null) === (dto.metadata?.pin_code ?? null) &&
 			(!dto.transport || sameTransport(prev.transport, dto.transport))
 		);
 	}

@@ -122,14 +122,27 @@ describe('BLE receivers (plan §3)', () => {
 		expect(d.lastScanAt).toBeNull();
 	});
 	test('outbound-waiting: pre-SendingFiles Outbound states never show Accept/Decline', () => {
-		// Logica mirror di TransferCard.isOutboundWaiting: WaitingForUserConsent
+		// Logica mirror di TransferCard.isOutboundWaiting: SentIntroduction, WaitingForUserConsent
 		// o HANDSHAKE su Outbound -> waiting (no bottoni); su Inbound -> consenso.
 		const isOutboundWaiting = (t: Pick<TransferDto, 'kind' | 'state'>) =>
 			t.kind === 'Outbound'
-			&& (t.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.state));
+			&& (t.state === 'SentIntroduction' || t.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.state));
+		expect(isOutboundWaiting({ kind: 'Outbound', state: 'SentIntroduction' })).toBe(true);
 		expect(isOutboundWaiting({ kind: 'Outbound', state: 'WaitingForUserConsent' })).toBe(true);
 		expect(isOutboundWaiting({ kind: 'Outbound', state: 'SentUkeyClientInit' })).toBe(true);
 		expect(isOutboundWaiting({ kind: 'Outbound', state: 'SendingFiles' })).toBe(false);
 		expect(isOutboundWaiting({ kind: 'Inbound', state: 'WaitingForUserConsent' })).toBe(false);
+	});
+	test('upsert is not a no-op when pin_code arrives on the same state', () => {
+		const s = useTransfersStore();
+		const base: TransferDto = {
+			...consentDto('tx-1'),
+			kind: 'Outbound',
+			state: 'SentIntroduction',
+			metadata: { ...consentDto('tx-1').metadata!, pin_code: null },
+		};
+		expect(s.upsert(base)).toBe(true);
+		expect(s.upsert({ ...base, metadata: { ...base.metadata!, pin_code: '8841' } })).toBe(true);
+		expect(s.items.get('tx-1')?.metadata?.pin_code).toBe('8841');
 	});
 });

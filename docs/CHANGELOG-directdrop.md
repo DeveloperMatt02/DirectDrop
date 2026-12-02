@@ -16,6 +16,8 @@ left it. Tags `v0.2.0`–`v0.11.5` and `v0.1.0` in this repository also belong t
 
 ### Fixed
 
+- Sending from the desktop app now shows the 4-digit PIN while waiting for the phone to accept
+  (`SentIntroduction` was rendered as 0% file progress instead of the waiting-for-accept row).
 - Transfers that lose their link no longer stay "in progress": a session ends after 30 s
   without traffic, cancelling closes it even when the link is stuck, and a dropped Bluetooth LE or
   RFCOMM link is reported as disconnected.
