@@ -10,17 +10,18 @@ and the WebKitGTK development files.
 
 ## 1. System packages
 
-**Fedora** (checked in a clean `fedora:44` container):
+**Fedora** (checked in a clean `fedora:44` container: daemon, tests, `.rpm` and `.deb`; the AppImage
+was built on a full Fedora desktop):
 
 ```bash
 sudo dnf install gcc make cargo rust protobuf-compiler pkgconf-pkg-config dbus-devel openssl-devel \
   webkit2gtk4.1-devel libsoup3-devel librsvg2-devel gtk3-devel \
-  perl libappindicator-gtk3 nodejs npm file rpm-build
+  perl libappindicator-gtk3-devel nodejs npm file rpm-build
 sudo npm install -g pnpm@9
 ```
 
 The full `perl` package is needed to build the bundled OpenSSL (a minimal Fedora fails with
-`Can't locate lib.pm`), `libappindicator-gtk3` by the bundler for the tray icon ("Can't detect
+`Can't locate lib.pm`), `libappindicator-gtk3-devel` by the bundler for the tray icon ("Can't detect
 any appindicator library"), `rpm-build` only for the `.rpm`.
 
 **Debian / Ubuntu** (the list the release CI uses on Ubuntu 22.04):
