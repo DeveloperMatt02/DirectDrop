@@ -99,6 +99,10 @@ NetworkManager drop-in keeps NetworkManager off the temporary interfaces, and
 helpers DirectDrop still works, over the shared Wi-Fi or Bluetooth. To remove them, run
 `sudo make uninstall` in the same folder.
 
+The helpers come from quickshare-direct, where the Wi-Fi Direct path was tested with a Pixel 10;
+they have not been tested together with the desktop app yet, so the installer only adds them
+when you say yes. Reports are welcome.
+
 ### Headless daemon
 
 `get-directdrop.sh --cli` installs `quickshare-direct` from the release tarball
