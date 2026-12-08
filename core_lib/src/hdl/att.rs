@@ -187,7 +187,7 @@ impl AttClient {
             .await
             .map_err(|_| anyhow!("ATT request {:#04x} timed out", pdu[0]))?
             .map_err(|_| anyhow!("ATT link closed"))?;
-        if rsp[0] == OP_ERROR_RSP && rsp.len() >= 5 {
+        if rsp.first() == Some(&OP_ERROR_RSP) && rsp.len() >= 5 {
             bail!(AttError { req: rsp[1], handle: le16(&rsp, 2), code: rsp[4] });
         }
         Ok(rsp)
@@ -197,7 +197,7 @@ impl AttClient {
         let mut req = vec![OP_MTU_REQ];
         req.extend_from_slice(&OUR_MTU.to_le_bytes());
         let rsp = self.request(&req).await?;
-        if rsp[0] != OP_MTU_RSP || rsp.len() < 3 {
+        if rsp.len() < 3 || rsp[0] != OP_MTU_RSP {
             bail!("bad MTU response");
         }
         Ok(le16(&rsp, 1).clamp(ATT_DEFAULT_MTU, OUR_MTU))
@@ -217,7 +217,8 @@ impl AttClient {
                 Err(e) if is_not_found(&e) => break,
                 Err(e) => return Err(e),
             };
-            let len = rsp[1] as usize;
+            // A malformed response must not panic (short PDU) or loop (handles not advancing).
+            let len = rsp.get(1).copied().unwrap_or(0) as usize;
             if len < 6 {
                 break;
             }
@@ -229,7 +230,7 @@ impl AttClient {
                 }
                 last = end;
             }
-            if last == 0xffff {
+            if last == 0xffff || last < start {
                 break;
             }
             start = last + 1;
@@ -251,7 +252,7 @@ impl AttClient {
                 Err(e) if is_not_found(&e) => break,
                 Err(e) => return Err(e),
             };
-            let len = rsp[1] as usize;
+            let len = rsp.get(1).copied().unwrap_or(0) as usize;
             if len < 7 {
                 break;
             }
@@ -263,7 +264,7 @@ impl AttClient {
                     out.push(Characteristic { uuid, properties: e[2], value_handle: le16(e, 3) });
                 }
             }
-            if last >= end {
+            if last >= end || last < from {
                 break;
             }
             from = last + 1;
@@ -284,7 +285,11 @@ impl AttClient {
                 Err(e) if is_not_found(&e) => break,
                 Err(e) => return Err(e),
             };
-            let ulen = if rsp[1] == 1 { 2 } else { 16 };
+            let ulen = match rsp.get(1) {
+                Some(1) => 2,
+                Some(_) => 16,
+                None => break,
+            };
             let mut last = from;
             for e in rsp[2..].chunks_exact(2 + ulen) {
                 last = le16(e, 0);
@@ -292,7 +297,7 @@ impl AttClient {
                     out.push((last, u));
                 }
             }
-            if last >= end {
+            if last >= end || last < from {
                 break;
             }
             from = last + 1;
