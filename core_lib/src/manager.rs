@@ -55,9 +55,26 @@ impl TcpServer {
                 }
                 Some(i) = self.connect_receiver.recv() => {
                     info!("{INNER_NAME}: connect_receiver: got {:?}", i);
-                    if let Err(e) = self.connect(cctk, i).await {
-                        error!("{INNER_NAME}: error sending: {}", e.to_string());
-                    }
+                    // Its own task: a send waiting for the phone's Accept must not stop
+                    // accept() below (incoming transfers, Wi-Fi upgrades).
+                    let (endpoint_id, sender) = (self.endpoint_id, self.sender.clone());
+                    tokio::spawn(async move {
+                        let id = i.id.clone();
+                        if let Err(e) = Self::connect(endpoint_id, sender.clone(), cctk, i).await {
+                            error!("{INNER_NAME}: error sending: {e}");
+                            // Failed before the session started: tell the GUI, which already
+                            // said "Sending".
+                            let _ = sender.send(ChannelMessage {
+                                id,
+                                msg: channel::Message::Client(MessageClient {
+                                    kind: TransferKind::Outbound,
+                                    state: Some(TransferState::Disconnected),
+                                    metadata: Default::default(),
+                                    transport: None,
+                                }),
+                            });
+                        }
+                    });
                 }
                 r = self.tcp_listener.accept() => {
                     match r {
@@ -113,15 +130,20 @@ impl TcpServer {
     }
 
     /// To be called inside a separate task if we want to handle concurrency
-    pub async fn connect(&self, ctk: CancellationToken, si: SendInfo) -> Result<(), anyhow::Error> {
+    async fn connect(
+        endpoint_id: [u8; 4],
+        sender: Sender<ChannelMessage>,
+        ctk: CancellationToken,
+        si: SendInfo,
+    ) -> Result<(), anyhow::Error> {
         debug!("{INNER_NAME}: Connecting to: {}", si.addr);
         let socket = TcpStream::connect(si.addr.clone()).await?;
 
         let mut or = OutboundRequest::new(
-            self.endpoint_id,
+            endpoint_id,
             socket,
             si.id,
-            self.sender.clone(),
+            sender.clone(),
             si.ob,
             RemoteDeviceInfo {
                 device_type: crate::DeviceType::Unknown,
@@ -152,7 +174,7 @@ impl TcpServer {
 
                                 if or.state.state != TransferState::Finished && or.state.state != TransferState::Cancelled {
                                     // The GUI knows the transfer by its id, not by the address.
-                                    let _ = self.sender.clone().send(ChannelMessage {
+                                    let _ = sender.send(ChannelMessage {
                                         id: or.state.id.clone(),
                                         msg: channel::Message::Client(MessageClient {
                                             kind: TransferKind::Outbound,
