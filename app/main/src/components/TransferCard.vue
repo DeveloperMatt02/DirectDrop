@@ -96,6 +96,17 @@ const frac = computed(() => {
 	return Math.min(1, Math.max(0, ack / total));
 });
 
+/**
+ * Active but no byte moved yet: the sender is still picking the link (over Bluetooth it waits up
+ * to 10 s for a Wi-Fi offer), so a 0% bar would look stuck.
+ */
+const isStarting = computed(() => isActive.value && (meta.value?.ack_bytes ?? 0) <= 0);
+/** All bytes handed over but not confirmed yet (Bluetooth drains its buffer for a few seconds). */
+const isFinishing = computed(() => {
+	const total = meta.value?.total_bytes ?? 0;
+	return isActive.value && total > 0 && (meta.value?.ack_bytes ?? 0) >= total;
+});
+
 interface Sample { at: number; bytes: number }
 const samples = ref<Sample[]>([]);
 let clock: ReturnType<typeof setInterval> | null = null;
@@ -293,15 +304,18 @@ defineExpose({ openFile, openFolder, openTarget });
 			<template v-else-if="isActive">
 				<div
 					class="mt-2 h-1.5 overflow-hidden rounded-full bg-raise" role="progressbar"
-					:aria-valuenow="Math.round(frac * 100)" aria-valuemin="0" aria-valuemax="100"
-					:aria-label="`Progress ${Math.round(frac * 100)}%`">
+					:aria-valuenow="isStarting ? undefined : Math.round(frac * 100)" aria-valuemin="0" aria-valuemax="100"
+					:aria-label="isStarting ? 'Starting' : `Progress ${Math.round(frac * 100)}%`">
 					<div
-						class="h-full rounded-full transition-[width] duration-300" :class="isSending ? 'bg-tx' : 'bg-rx'"
-						:style="{ width: `${frac * 100}%` }" />
+						class="h-full rounded-full transition-[width] duration-300"
+						:class="[isSending ? 'bg-tx' : 'bg-rx', { 'pulse-dot opacity-40': isStarting || isFinishing }]"
+						:style="{ width: `${isStarting ? 100 : frac * 100}%` }" data-test="progress-fill" />
 				</div>
-				<div class="mt-1 flex justify-between gap-2 font-mono text-[11px] tabular-nums text-dim">
-					<span>{{ humanSize(meta?.ack_bytes ?? 0) }} / {{ humanSize(meta?.total_bytes ?? 0) }}</span>
-					<span>ETA {{ eta }}</span>
+				<div class="mt-1 flex justify-between gap-2 font-mono text-[11px] tabular-nums text-dim" data-test="progress-label">
+					<span v-if="isStarting">STARTING… · {{ humanSize(meta?.total_bytes ?? 0) }}</span>
+					<span v-else-if="isFinishing">FINISHING… · {{ humanSize(meta?.total_bytes ?? 0) }}</span>
+					<span v-else>{{ humanSize(meta?.ack_bytes ?? 0) }} / {{ humanSize(meta?.total_bytes ?? 0) }}</span>
+					<span v-if="!isStarting && !isFinishing">ETA {{ eta }}</span>
 				</div>
 				<ul class="mt-1 font-mono text-[11px] text-faint">
 					<li v-for="(f, i) in files.slice(0, 3)" :key="`${f}-${i}`" class="truncate" :title="f">

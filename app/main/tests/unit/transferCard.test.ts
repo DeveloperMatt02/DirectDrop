@@ -194,3 +194,37 @@ describe('TransferCard buttons in Finished state (§T2)', () => {
 		expect(toasts.toasts[0].message).toBe('File not found in download directory');
 	});
 });
+
+describe('TransferCard progress while sending', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+	});
+
+	function sending(ack: number, total = 900_000): TransferView {
+		const t = makeTransferView('Files', ['photo.png'], null, 'Outbound');
+		t.state = 'SendingFiles';
+		t.metadata = { ...t.metadata!, ack_bytes: ack, total_bytes: total };
+		return t;
+	}
+
+	test('no byte sent yet: STARTING instead of a 0% bar', async () => {
+		const { html } = await renderCard(sending(0));
+		expect(html).toContain('STARTING…');
+		expect(html).not.toContain('ETA');
+		expect(html).toContain('width:100%');
+	});
+
+	test('part sent: bytes and ETA', async () => {
+		const { html } = await renderCard(sending(450_000));
+		expect(html).not.toContain('STARTING…');
+		expect(html).not.toContain('FINISHING…');
+		expect(html).toContain('ETA');
+		expect(html).toContain('width:50%');
+	});
+
+	test('all bytes handed over but not finished: FINISHING', async () => {
+		const { html } = await renderCard(sending(900_000));
+		expect(html).toContain('FINISHING…');
+		expect(html).not.toContain('ETA');
+	});
+});
