@@ -21,11 +21,11 @@ left it. Tags `v0.2.0`–`v0.11.5` and `v0.1.0` in this repository also belong t
 - Sending from the PC over Bluetooth LE to a OnePlus Nord 4 works: bluetoothd is kept off the
   L2CAP link (no pairing prompt), the FastInit beacon stays on while scanning, and the send
   connects to the address the phone advertised last.
-- Bluetooth sends longer than about 30 s ended with "Link Lost": our own scan kept re-arming
+- Bluetooth sends longer than about 30 s ended with "Link lost": our own scan kept re-arming
   BlueZ's 30 s `TemporaryTimeout` for the phone's private address, which then removed the device
   and its link. Discovery is now stopped before connecting.
 - The progress of a Bluetooth send follows the link (32 KB pipe instead of 256 KB) and the card
-  shows "Starting…" and "Finishing…" before the first and after the last byte.
+  shows "Starting" and "Finishing" before the first and after the last byte.
 - Transfers that lose their link no longer stay "in progress": a session ends after 30 s
   without traffic, cancelling closes it even when the link is stuck, and a dropped Bluetooth LE or
   RFCOMM link is reported as disconnected.
@@ -39,6 +39,19 @@ left it. Tags `v0.2.0`–`v0.11.5` and `v0.1.0` in this repository also belong t
   daemon back at the next login.
 - The installer says upfront that release builds are x86_64 only, and its prompts no longer abort
   when there is no terminal.
+
+- From an adversarial review of this release: sender file names like `. .bashrc` still produced a
+  hidden file (dots and spaces are now stripped together); a negative or oversized byte payload
+  could crash the sender or grow without limit; Cancel on a Bluetooth send never reached it before
+  the handshake (`send_id` instead of Tauri's camelCase `sendId`); a failed LAN send was reported
+  under the phone's address, leaving its card stuck, and LAN sends ran inside the TCP accept loop;
+  the sender's frame reads were not cancel-safe; Scan was allowed during a Bluetooth send; the
+  FastInit beacon stayed off for 2 minutes after a send, even for a new scan; Cancel was ignored
+  while waiting for the phone to close; malformed ATT responses could panic or loop; notification
+  waits blocked async workers; the GUI countdown ignored `QSD_CONSENT_TIMEOUT`; Copy link copied
+  the page title; `open_path` refused names containing `..`; installer and Makefile fixes.
+- Interface text: sentence case instead of all caps, no em dashes, middle dots or ellipsis
+  characters, plainer wording.
 
 ### Added
 

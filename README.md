@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/platform-Linux%20x86__64-blue?style=flat-square" alt="platform Linux x86_64" />
   <a href="https://github.com/DeveloperMatt02/DirectDrop/actions/workflows/release.yml"><img src="https://github.com/DeveloperMatt02/DirectDrop/actions/workflows/release.yml/badge.svg" alt="release CI" /></a>
 
-  <p><sub>English · <a href="README.it.md">Italiano</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.zh.md">中文</a> · <a href="README.ja.md">日本語</a> (translations may lag behind this page)</sub></p>
+  <p><sub>English | <a href="README.it.md">Italiano</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.de.md">Deutsch</a> | <a href="README.pt.md">Português</a> | <a href="README.ru.md">Русский</a> | <a href="README.zh.md">中文</a> | <a href="README.ja.md">日本語</a> (translations may lag behind this page)</sub></p>
 </div>
 
 DirectDrop is a Linux desktop app for Google's **Quick Share** (formerly Nearby Share). A phone
@@ -125,10 +125,10 @@ app, not both: they would advertise the PC twice.
 
 **Receive.** On the phone: Share → Quick Share → pick your PC (its hostname, unless you renamed it
 in the app). Check that the PIN matches and press Accept in DirectDrop. Files go to your Downloads
-folder (configurable); OPEN FILE / OPEN FOLDER appear when the transfer ends.
+folder (configurable); Open file and Open folder appear when the transfer ends.
 
 **Send.** On the phone, open Quick Share and tap Receive (on Samsung: Quick Share → "Everyone").
-In DirectDrop add the files, press SCAN, pick the phone and press SEND, then accept on the phone.
+In DirectDrop add the files, press Scan, pick the phone and press Send, then accept on the phone.
 From a terminal with the daemon installed:
 
 ```bash
