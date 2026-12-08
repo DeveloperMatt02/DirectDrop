@@ -43,6 +43,7 @@ build:
 # Unit files and desktop entries reference the install locations.
 define install_subst
 	sed -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g' $(1) > $(2)
+	chmod 644 $(2)
 endef
 
 # Checked before install-helpers so a missing build installs nothing.
@@ -70,7 +71,9 @@ install-helpers:
 	install -Dm644 $(PKG)/NetworkManager/quickshare-direct.conf $(DESTDIR)$(NMCONFDIR)/quickshare-direct.conf
 	install -Dm644 $(PKG)/firewalld/quickshare-direct.xml $(DESTDIR)$(FIREWALLDDIR)/quickshare-direct.xml
 	install -Dm644 $(PKG)/ufw/quickshare-direct $(DESTDIR)$(SYSCONFDIR)/ufw/applications.d/quickshare-direct
-	install -Dm644 $(PKG)/default.conf $(DESTDIR)$(SYSCONFDIR)/default/quickshare-direct
+	# A config file: keep the user's edits on updates.
+	[ -e $(DESTDIR)$(SYSCONFDIR)/default/quickshare-direct ] || \
+		install -Dm644 $(PKG)/default.conf $(DESTDIR)$(SYSCONFDIR)/default/quickshare-direct
 	install -Dm644 LICENSE $(DESTDIR)$(DATADIR)/licenses/quickshare-direct/LICENSE
 
 uninstall:

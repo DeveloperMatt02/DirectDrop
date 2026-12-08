@@ -125,9 +125,12 @@ asset() {
 
 # Install packages with whatever package manager there is (best effort).
 pkg_install() {
+  [ "$SUDO" != none ] || return 1 # the caller warns; root() would exit
   if command -v dnf >/dev/null; then root dnf install -y "$@"
   elif command -v yum >/dev/null; then root yum install -y "$@"
-  elif command -v apt-get >/dev/null; then root apt-get install -y "$@"
+  elif command -v apt-get >/dev/null; then
+    root apt-get update -q || warn "apt-get update failed; trying the install anyway"
+    root apt-get install -y "$@"
   elif command -v pacman >/dev/null; then root pacman -S --needed --noconfirm "$@"
   elif command -v zypper >/dev/null; then root zypper --non-interactive install "$@"
   else return 1
@@ -153,6 +156,8 @@ helper_deps() {
 
 # Download the CLI tarball and run `make TARGET` from it as root.
 from_cli_tarball() { # make-target
+  # Callers treat a failure here as "skip", so don't let root() exit the script.
+  [ "$SUDO" != none ] || { warn "'make $1' needs root: install sudo or run as root"; return 1; }
   url=$(asset "directdrop-cli-linux-$ARCH\.tar\.gz")
   [ -n "$url" ] || { warn "no CLI tarball for $ARCH in the latest $REPO release"; return 1; }
   command -v make >/dev/null || { warn "'make' is not installed"; return 1; }
@@ -239,7 +244,8 @@ install_gui() {
 disable_daemon() {
   command -v systemctl >/dev/null 2>&1 || return 0
   # Packages enable it for every user (--global); a per-user disable alone would not stick.
-  if systemctl --global is-enabled quickshare-direct.service >/dev/null 2>&1; then
+  # Never fatal: root() exits when there is no sudo.
+  if [ "$SUDO" != none ] && systemctl --global is-enabled quickshare-direct.service >/dev/null 2>&1; then
     root systemctl --global disable quickshare-direct.service >/dev/null 2>&1 || :
   fi
   if [ "$(id -u)" -eq 0 ]; then
