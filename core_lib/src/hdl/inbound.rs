@@ -523,6 +523,9 @@ mod inbound_cleanup_tests {
     fn nothing_reported_when_the_end_was_already_shown() {
         for (state, e) in [
             (TransferState::Cancelled, anyhow!(crate::errors::AppError::NotAnError)),
+            // A link that fails while declining or cancelling must not turn the card into "Link lost".
+            (TransferState::Cancelled, anyhow!("eof")),
+            (TransferState::Rejected, anyhow!("eof")),
             (TransferState::Finished, anyhow!("eof")),
             (TransferState::Initial, anyhow!("eof")),
         ] {
@@ -899,7 +902,13 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
     /// past the first frame (nothing was shown).
     pub fn report_disconnected(&self, e: &anyhow::Error) {
         if matches!(e.downcast_ref(), Some(crate::errors::AppError::NotAnError))
-            || matches!(self.state.state, TransferState::Initial | TransferState::Finished)
+            || matches!(
+                self.state.state,
+                TransferState::Initial
+                    | TransferState::Finished
+                    | TransferState::Rejected
+                    | TransferState::Cancelled
+            )
         {
             return;
         }
