@@ -151,8 +151,9 @@ impl TcpServer {
                                 }
 
                                 if or.state.state != TransferState::Finished && or.state.state != TransferState::Cancelled {
+                                    // The GUI knows the transfer by its id, not by the address.
                                     let _ = self.sender.clone().send(ChannelMessage {
-                                        id: si.addr,
+                                        id: or.state.id.clone(),
                                         msg: channel::Message::Client(MessageClient {
                                             kind: TransferKind::Outbound,
                                             state: Some(TransferState::Disconnected),
