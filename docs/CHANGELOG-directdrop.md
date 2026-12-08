@@ -18,6 +18,14 @@ left it. Tags `v0.2.0`–`v0.11.5` and `v0.1.0` in this repository also belong t
 
 - Sending from the desktop app now shows the 4-digit PIN while waiting for the phone to accept
   (`SentIntroduction` was rendered as 0% file progress instead of the waiting-for-accept row).
+- Sending from the PC over Bluetooth LE to a OnePlus Nord 4 works: bluetoothd is kept off the
+  L2CAP link (no pairing prompt), the FastInit beacon stays on while scanning, and the send
+  connects to the address the phone advertised last.
+- Bluetooth sends longer than about 30 s ended with "Link Lost": our own scan kept re-arming
+  BlueZ's 30 s `TemporaryTimeout` for the phone's private address, which then removed the device
+  and its link. Discovery is now stopped before connecting.
+- The progress of a Bluetooth send follows the link (32 KB pipe instead of 256 KB) and the card
+  shows "Starting…" and "Finishing…" before the first and after the last byte.
 - Transfers that lose their link no longer stay "in progress": a session ends after 30 s
   without traffic, cancelling closes it even when the link is stuck, and a dropped Bluetooth LE or
   RFCOMM link is reported as disconnected.

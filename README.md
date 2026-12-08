@@ -142,9 +142,9 @@ quickshare-direct devices                       # list phones in Receive mode
 - **Wi-Fi speed without a shared network needs the helpers**, which the `.rpm`/`.deb`/AppImage
   don't include: install them as shown above. Without them such transfers use Bluetooth LE, which
   is slow (roughly 5 to 50 KB/s): fine for a photo, not for a video.
-- **Sending from the PC over Bluetooth fails with some phones.** It failed with a Samsung Galaxy
-  S23 Ultra and a OnePlus Nord 4 (Android 16). Fixes are being tested on these phones. Sending over
-  the local network works.
+- **Sending from the PC over Bluetooth is not confirmed on every phone.** It works with a OnePlus
+  Nord 4 (Android 16); on a Samsung Galaxy S23 Ultra it failed before the 0.13.1 fixes and has not
+  been re-tested. Sending over the local network works.
 - **Tested hardware is limited.** This fork was tested on Fedora (GNOME, Intel Wi-Fi) with a
   Samsung Galaxy S23 Ultra and a OnePlus Nord 4; upstream tested the Wi-Fi Direct path with a
   Pixel 10. The `.deb` is built in CI but was not tested on real hardware. Reports are welcome.

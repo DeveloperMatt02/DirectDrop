@@ -347,6 +347,26 @@ Changes:
 
 Not tested on a phone yet (S23, Nord4 with and without `QSD_FASTINIT_SEND_PAUSE=0`, Pixel).
 
+## 2026-12-08: BLE sends cut after ~30 s (BlueZ TemporaryTimeout)
+
+Nord4, phone Wi-Fi off, 3.4 MB over L2CAP (~56 KB/s, ~60 s). Sends shorter than ~30 s worked;
+longer ones ended with "Interrupted: Link Lost". btmon: `MGMT Disconnect` (reason 0x13) 30.35 s
+after `MGMT Stop Discovery`; dbus-monitor: InterfacesRemoved for the phone's device object.
+
+Cause (BlueZ 5.88 device.c/adapter.c): for a temporary device (any address BlueZ only knows from
+a scan; the phone's NRPAs always are, `btd_device_set_temporary` ignores Trusted for them) every
+advertisement heard during discovery re-arms a `TemporaryTimeout` timer (30 s) via
+`device_update_last_seen`, even while connected; connecting clears it only once
+(`device_add_connection`). When the timer fires, `device_disappeared` removes the device and
+disconnects the link. `ReceiverWatch` kept discovery on during the send, so the timer was re-armed
+after the link came up.
+
+Fix: `ReceiverWatch::pause` stops discovery (drops the session, waits up to 2 s for
+`Discovering=false`) before each connection attempt; `resume` restarts it if the attempt fails. If
+another program keeps discovery on, a warning says the link may still drop. Two 3.4 MB sends to
+the Nord4 then completed (~80 s each). Also: the L2CAP duplex pipe went from 256 KB to 32 KB, as
+progress counts bytes written into it.
+
 ## Plan
 
 1. Put the real adapter address in the advertisement; make the BLE weave server handle
