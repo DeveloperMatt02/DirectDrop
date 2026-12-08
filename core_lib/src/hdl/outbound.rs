@@ -924,7 +924,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
                     // Over Bluetooth "sent" only means buffered: the rest can take minutes to
                     // reach the phone, which closes the link once it has everything.
                     let grace = if self.slow_link { Duration::from_secs(300) } else { Duration::from_secs(5) };
-                    self.wait_for_peer_close(grace).await;
+                    if self.wait_for_peer_close(grace).await {
+                        self.update_state(|e| e.state = TransferState::Cancelled, true).await;
+                        return Err(anyhow!(crate::errors::AppError::NotAnError));
+                    }
                     self.update_state(
                         |e| {
                             e.state = TransferState::Finished;
@@ -1209,31 +1212,48 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
     /// return as soon as the peer closes (EOF) or `grace` elapses. This prevents
     /// a fast caller from ripping the TCP socket down before the phone has
     /// finalized the transfer.
-    async fn wait_for_peer_close(&mut self, grace: Duration) {
-        let _ = tokio::time::timeout(grace, async {
-            let mut length_buf = [0u8; 4];
+    /// Returns true if the user cancelled meanwhile (the wait can last minutes over Bluetooth).
+    async fn wait_for_peer_close(&mut self, grace: Duration) -> bool {
+        let (socket, receiver) = (&mut self.socket, &mut self.receiver);
+        let (len_buf, len_have) = (&mut self.len_buf, &mut self.len_have);
+        let id = self.state.id.clone();
+        let r = tokio::time::timeout(grace, async {
             loop {
-                if stream_read_exact(&mut self.socket, &mut length_buf)
-                    .await
-                    .is_err()
-                {
-                    break; // peer closed the connection (EOF) — it's done
+                tokio::select! {
+                    m = receiver.recv() => {
+                        if let Ok(m) = m {
+                            if m.id == id
+                                && matches!(m.msg, channel::Message::Lib { action: TransferAction::TransferCancel })
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                    // Prefix kept across wake-ups, as in handle_inner().
+                    n = socket.read(&mut len_buf[*len_have..]) => {
+                        match n {
+                            Ok(0) | Err(_) => return false, // peer closed the link: it's done
+                            Ok(n) => *len_have += n,
+                        }
+                        if *len_have < 4 {
+                            continue;
+                        }
+                        *len_have = 0;
+                        let len = u32::from_be_bytes(*len_buf) as usize;
+                        if len == 0 || len > SANE_FRAME_LENGTH as usize {
+                            continue;
+                        }
+                        let mut body = vec![0u8; len];
+                        if stream_read_exact(socket, &mut body).await.is_err() {
+                            return false;
+                        }
+                        // Discard; keep draining until the peer closes or grace elapses.
+                    }
                 }
-                let len = u32::from_be_bytes(length_buf) as usize;
-                if len == 0 || len > SANE_FRAME_LENGTH as usize {
-                    continue;
-                }
-                let mut body = vec![0u8; len];
-                if stream_read_exact(&mut self.socket, &mut body)
-                    .await
-                    .is_err()
-                {
-                    break;
-                }
-                // Discard; keep draining until the peer closes or grace elapses.
             }
         })
         .await;
+        matches!(r, Ok(true))
     }
 
     async fn finalize_key_exchange(
