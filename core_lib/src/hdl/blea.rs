@@ -45,6 +45,14 @@ impl Drop for FastInitPause {
     }
 }
 
+/// Ends the post-send pause tail now. A new scan starts over: phones that only advertise as
+/// receivers while they hear the beacon (Samsung S23) would otherwise stay invisible to it.
+pub fn end_fast_init_pause_tail() {
+    if let Ok(mut p) = FAST_INIT_PAUSED_UNTIL.lock() {
+        *p = None;
+    }
+}
+
 /// Runs the FastInit advertisement until `ctk` is cancelled. QSD_NO_FASTINIT=1 skips it
 /// (diagnostics: it makes some phones restart their Quick Share advertising every few seconds).
 pub async fn run_fast_init(ctk: CancellationToken) {

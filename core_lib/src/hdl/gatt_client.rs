@@ -115,6 +115,7 @@ pub async fn discover_receivers(
     timeout: Duration,
     settle: Duration,
 ) -> Result<Vec<BleReceiver>, anyhow::Error> {
+    crate::hdl::blea::end_fast_init_pause_tail();
     let svc = Uuid::from_u16(QS_GATT_SERVICE);
     // Keep discovery running while we poll; BlueZ's cache also lists devices from earlier
     // scans (whose random addresses may be gone), so only take ones seen now (RSSI set).
