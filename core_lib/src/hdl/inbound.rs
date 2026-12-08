@@ -208,6 +208,16 @@ mod received_file_name_tests {
     #[tokio::test]
     async fn introduction_with_hostile_names_plans_files_inside_the_folder() {
         let dir = fresh_temp_dir();
+        // The download folder is process-wide: put it back even if the test panics.
+        struct ResetDownload;
+        impl Drop for ResetDownload {
+            fn drop(&mut self) {
+                if let Ok(mut d) = crate::CUSTOM_DOWNLOAD.write() {
+                    *d = None;
+                }
+            }
+        }
+        let reset = ResetDownload;
         *crate::CUSTOM_DOWNLOAD.write().unwrap() = Some(dir.clone());
 
         let names = ["../../escape.txt", "/etc/passwd", "a/b.txt", "..", "", "same.txt", "same.txt"];
@@ -234,7 +244,7 @@ mod received_file_name_tests {
         let mut ir = InboundRequest::new(sock, "test".to_string(), tx);
 
         ir.process_introduction(&v1).await.unwrap();
-        *crate::CUSTOM_DOWNLOAD.write().unwrap() = None;
+        drop(reset);
 
         let urls: HashSet<PathBuf> =
             ir.state.transferred_files.values().map(|f| f.file_url.clone()).collect();
