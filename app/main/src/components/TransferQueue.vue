@@ -30,13 +30,13 @@ const groups = computed(() => {
 
 <template>
 	<section aria-labelledby="activity-title" class="flex flex-col gap-4">
-		<h2 id="activity-title" class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
+		<h2 id="activity-title" class="font-mono text-[11px] font-semibold text-dim">
 			Activity
 		</h2>
 		<section
 			v-for="group in groups" :key="group.key" :aria-label="group.label"
 			class="flex flex-col gap-2" :data-test="`group-${group.key}`">
-			<h3 class="font-mono text-[11px] tracking-[0.16em] text-faint">
+			<h3 class="font-mono text-[11px] text-faint">
 				{{ group.label }} <span class="tabular-nums">({{ group.items.length }})</span>
 			</h3>
 			<ul class="flex flex-col gap-2">

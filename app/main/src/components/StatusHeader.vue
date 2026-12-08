@@ -111,7 +111,7 @@ async function setVisibility(v: VisibilityDto) {
 					Downloads
 				</dt>
 				<dd class="text-dim truncate" :title="downloadPath ?? ''">
-					{{ downloadPath ?? 'Downloads (default)' }}
+					{{ downloadPath ?? 'System default' }}
 				</dd>
 			</div>
 			<div v-if="port !== null" class="flex gap-2">

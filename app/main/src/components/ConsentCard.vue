@@ -47,7 +47,7 @@ const files = computed(() => props.transfer.metadata?.files ?? []);
 	<section class="w-full max-w-[560px] rounded-xl border border-accent bg-panel p-4" aria-label="Consent request">
 		<div class="flex items-start gap-4">
 			<div class="min-w-0 flex-1">
-				<p class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
+				<p class="font-mono text-[11px] font-semibold text-dim">
 					Incoming transfer
 				</p>
 				<p class="mt-1 text-[13px] text-ink">

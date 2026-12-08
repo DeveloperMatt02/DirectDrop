@@ -131,7 +131,7 @@ async function selectBle(receiverId: string) {
 <template>
 	<section aria-label="Nearby devices" class="flex min-h-0 min-w-0 flex-col gap-2">
 		<div class="flex items-baseline justify-between gap-2">
-			<h2 class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
+			<h2 class="font-mono text-[11px] font-semibold text-dim">
 				Nearby devices ({{ endpoints.length }})
 			</h2>
 			<span v-if="bleHint !== null" class="font-mono text-[11px] tabular-nums text-rx">Phone heard over Bluetooth {{ bleHint }} s ago</span>
@@ -150,7 +150,7 @@ async function selectBle(receiverId: string) {
 		</p>
 
 		<div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-seam pt-2">
-			<h2 class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
+			<h2 class="font-mono text-[11px] font-semibold text-dim">
 				Nearby over Bluetooth ({{ bleSorted.length }})
 			</h2>
 			<span class="font-mono text-[10px] text-faint">No shared Wi-Fi needed</span>

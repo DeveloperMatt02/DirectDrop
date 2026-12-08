@@ -66,7 +66,7 @@ defineExpose({ stageFiles });
 
 <template>
 	<section aria-label="Send files" class="flex min-w-0 flex-col gap-2">
-		<h2 class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
+		<h2 class="font-mono text-[11px] font-semibold text-dim">
 			Send files
 		</h2>
 		<button

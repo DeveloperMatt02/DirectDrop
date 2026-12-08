@@ -126,7 +126,7 @@ defineExpose({ loadPrefs, keepRunning, realclose, toggleKeepRunning });
 		<div class="absolute inset-0 bg-overlay" @click="close" />
 		<aside class="absolute top-0 right-0 h-full w-[360px] max-w-[92vw] flex flex-col border-l border-seam bg-panel text-ink">
 			<div class="flex items-center justify-between px-4 h-12 border-b border-seam shrink-0">
-				<h2 class="text-[13px] font-bold tracking-[0.2em] text-ink">
+				<h2 class="text-[13px] font-bold text-ink">
 					Settings
 				</h2>
 				<button type="button" class="qsd-action" @click="close" autofocus>
@@ -135,7 +135,7 @@ defineExpose({ loadPrefs, keepRunning, realclose, toggleKeepRunning });
 			</div>
 			<div class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 text-[12px]">
 				<div>
-					<label class="text-[11px] tracking-[0.15em] text-faint" for="qsd-device-name">Device name</label>
+					<label class="text-[11px] text-faint" for="qsd-device-name">Device name</label>
 					<input
 						id="qsd-device-name" v-model="draftName" type="text" maxlength="255"
 						class="mt-1 w-full bg-ground border border-seam px-2 py-1.5 text-ink" @change="saveDeviceName">
@@ -144,11 +144,11 @@ defineExpose({ loadPrefs, keepRunning, realclose, toggleKeepRunning });
 					</p>
 				</div>
 				<div>
-					<p class="text-[11px] tracking-[0.15em] text-faint">
+					<p class="text-[11px] text-faint">
 						Download folder
 					</p>
 					<button type="button" class="mt-1 w-full text-left bg-ground border border-seam px-2 py-1.5 hover:border-accent" @click="openDownloadPicker">
-						<span class="block truncate tabular-nums text-ink">{{ downloadPath ?? 'Downloads (default)' }}</span>
+						<span class="block truncate tabular-nums text-ink">{{ downloadPath ?? 'System default' }}</span>
 					</button>
 				</div>
 				<div class="flex flex-col">

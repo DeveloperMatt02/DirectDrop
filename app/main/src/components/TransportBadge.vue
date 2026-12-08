@@ -16,7 +16,7 @@ const notice = computed(() => transportNotice(props.transport) ?? null);
 	<div v-if="label" class="flex flex-col gap-1.5 font-mono text-[11px]" data-test="transport-badge">
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 			<span
-				class="inline-flex items-center rounded-full border px-2 py-px text-[10px] font-semibold tracking-[0.08em]"
+				class="inline-flex items-center rounded-full border px-2 py-px text-[10px] font-semibold"
 				:class="notice ? 'border-warn text-warn' : 'border-seam text-dim'">
 				{{ label }}
 			</span>

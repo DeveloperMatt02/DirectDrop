@@ -254,10 +254,10 @@ defineExpose({ openFile, openFolder, openTarget });
 		<div class="min-w-0 flex-1">
 			<div class="flex min-w-0 items-baseline gap-2">
 				<p class="min-w-0 flex-1 truncate text-[13px] text-ink" :title="deviceName">
-					<span class="font-mono text-[11px] tracking-[0.06em] text-dim">{{ title.verb }}</span>
+					<span class="font-mono text-[11px] text-dim">{{ title.verb }}</span>
 					{{ ' ' }}<span class="font-semibold">{{ deviceName }}</span>
 					<template v-if="title.suffix">
-						{{ ' ' }}<span class="font-mono text-[11px] tracking-[0.06em] text-cancel">{{ title.suffix }}</span>
+						{{ ' ' }}<span class="font-mono text-[11px] text-cancel">{{ title.suffix }}</span>
 					</template>
 				</p>
 				<span v-if="clockLabel" class="shrink-0 font-mono text-[11px] tabular-nums text-faint">
