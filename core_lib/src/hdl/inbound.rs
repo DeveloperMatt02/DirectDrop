@@ -2035,6 +2035,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                         file.payload_id()
                     ));
                 }
+                if self.state.transferred_files.contains_key(&file.payload_id()) {
+                    return Err(anyhow!("File payload {} announced twice", file.payload_id()));
+                }
                 // Name conflicts resolve the usual way: lorem.txt, lorem (1).txt, ...
                 let dest = plan_destination(&download_dir, file.name(), file.mime_type(), &taken)?;
                 info!("File name: {:?} -> destination {:?}", file.name(), dest);
@@ -2047,7 +2050,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
                     total_size: file.size(),
                     file: None,
                 };
-                total_bytes += info.total_size as u64;
+                total_bytes = total_bytes
+                    .checked_add(info.total_size as u64)
+                    .ok_or_else(|| anyhow!("Announced file sizes overflow"))?;
                 // The name actually written (after "name (1).ext" conflict renaming).
                 let written_name = info
                     .file_url
