@@ -105,6 +105,10 @@ mod received_file_name_tests {
             ("", FALLBACK_FILE_NAME),
             ("dir/", FALLBACK_FILE_NAME),
             ("   ", FALLBACK_FILE_NAME),
+            (". .bashrc", "bashrc"),
+            (" . . .profile", "profile"),
+            (". ..", FALLBACK_FILE_NAME),
+            ("draft..v2.pdf", "draft..v2.pdf"),
             ("na\0me\n.txt", "name.txt"),
             ("photo.jpg", "photo.jpg"),
             ("Ricevuta 12 novembre.pdf", "Ricevuta 12 novembre.pdf"),
@@ -598,7 +602,8 @@ const FALLBACK_FILE_NAME: &str = "received-file";
 fn sanitize_file_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let cleaned: String = last.chars().filter(|c| !c.is_control()).collect();
-    let cleaned = cleaned.trim().trim_start_matches('.').trim();
+    // Dots and spaces together: ". .bashrc" must not become ".bashrc".
+    let cleaned = cleaned.trim_start_matches(|c: char| c == '.' || c.is_whitespace()).trim_end();
     if cleaned.is_empty() {
         return FALLBACK_FILE_NAME.to_string();
     }
