@@ -36,7 +36,8 @@ pub fn send_request_notification(
     {
         Ok(n) => {
             let capp_handle = app_handle.clone();
-            tokio::task::spawn(async move {
+            // wait_for_action blocks until the notification closes: not on an async worker.
+            tokio::task::spawn_blocking(move || {
                 n.wait_for_action(|action| match action {
                     "accept" => {
                         let state: tauri::State<'_, AppState> = capp_handle.state();
@@ -88,7 +89,8 @@ pub fn send_temporarily_notification(app_handle: &AppHandle) {
     {
         Ok(n) => {
             let capp_handle = app_handle.clone();
-            tokio::task::spawn(async move {
+            // wait_for_action blocks until the notification closes: not on an async worker.
+            tokio::task::spawn_blocking(move || {
                 n.wait_for_action(|action| match action {
                     "visible" => {
                         let state: tauri::State<'_, AppState> = capp_handle.state();
