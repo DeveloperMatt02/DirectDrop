@@ -7,7 +7,7 @@ import { useToastStore } from '../vue_lib/stores/useToastStore';
 import { ToastType } from '../vue_lib/types';
 import { errorMessage } from '../vue_lib/utils';
 import type { TransferView } from '../types/qsd';
-import { HANDSHAKE_STATES, baseName, humanSize } from '../types/qsd';
+import { baseName, humanSize, isOutboundWaiting as isOutboundWaitingState } from '../types/qsd';
 import { avgSpeedBps, formatClock } from '../stores/transferGroups';
 import { useTransfersStore } from '../stores/transfers';
 import ConsentCard from './ConsentCard.vue';
@@ -25,12 +25,7 @@ const meta = computed(() => props.transfer.metadata);
 const deviceName = computed(() => meta.value?.source?.name ?? 'UNKNOWN');
 const files = computed(() => meta.value?.files ?? []);
 const isConsent = computed(() => t.value.state === 'WaitingForUserConsent' && t.value.kind !== 'Outbound');
-/** Outbound waiting-for-phone-accept: handshake transients, SentIntroduction o WaitingForUserConsent
- *  su un Outbound (il PIN si verifica sul telefono, nessun Accept/Decline qui). */
-const isOutboundWaiting = computed(() =>
-	t.value.kind === 'Outbound'
-	&& (t.value.state === 'SentIntroduction' || t.value.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.value.state)),
-);
+const isOutboundWaiting = computed(() => isOutboundWaitingState(t.value));
 const outboundPeer = computed(() => meta.value?.source?.name ?? deviceName.value);
 const outboundPin = computed(() => meta.value?.pin_code ?? null);
 const isActive = computed(() => ['SendingFiles', 'ReceivingFiles'].includes(t.value.state));

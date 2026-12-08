@@ -8,6 +8,14 @@ export const DTO_VERSION = 1;
 /** Consent timeout, ms (PRODUCT.md: QSD_CONSENT_TIMEOUT default 60 s). */
 export const QSD_CONSENT_TIMEOUT_MS = 60_000;
 
+/** An outbound transfer waiting for the phone's Accept: handshake, SentIntroduction or
+ *  WaitingForUserConsent. The PIN is checked on the phone; no Accept/Decline here. */
+export function isOutboundWaiting(t: Pick<TransferDto, 'kind' | 'state'>): boolean {
+	return t.kind === 'Outbound'
+		&& (t.state === 'SentIntroduction' || t.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.state));
+}
+
+
 export const QSD_EVENTS = {
 	transfer: 'qsd://transfer',
 	endpoints: 'qsd://endpoints',

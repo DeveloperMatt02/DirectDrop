@@ -5,7 +5,7 @@ import { useTransfersStore } from '../../src/stores/transfers';
 import { bleKey, useDevicesStore } from '../../src/stores/devices';
 import {
 	BLE_SCAN_MAX_AGE_MS,
-	HANDSHAKE_STATES,
+	isOutboundWaiting,
 	bleReceiverLabel,
 	isBleScanStale,
 	describeTransfer,
@@ -124,11 +124,7 @@ describe('BLE receivers (plan §3)', () => {
 		expect(d.lastScanAt).toBeNull();
 	});
 	test('outbound-waiting: pre-SendingFiles Outbound states never show Accept/Decline', () => {
-		// Logica mirror di TransferCard.isOutboundWaiting: SentIntroduction, WaitingForUserConsent
-		// o HANDSHAKE su Outbound -> waiting (no bottoni); su Inbound -> consenso.
-		const isOutboundWaiting = (t: Pick<TransferDto, 'kind' | 'state'>) =>
-			t.kind === 'Outbound'
-			&& (t.state === 'SentIntroduction' || t.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.state));
+		// The helper TransferCard uses (not a copy of it).
 		expect(isOutboundWaiting({ kind: 'Outbound', state: 'SentIntroduction' })).toBe(true);
 		expect(isOutboundWaiting({ kind: 'Outbound', state: 'WaitingForUserConsent' })).toBe(true);
 		expect(isOutboundWaiting({ kind: 'Outbound', state: 'SentUkeyClientInit' })).toBe(true);
