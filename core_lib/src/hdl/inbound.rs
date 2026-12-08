@@ -1667,6 +1667,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> InboundRequest<S> {
 
                         let buffer = self.state.payload_buffers.get_mut(&payload_id).unwrap();
                         if let Some(body) = &chunk.body {
+                            // The peer declared the size: never hold more than that.
+                            if buffer.len().saturating_add(body.len()) > header.total_size() as usize {
+                                self.state.payload_buffers.remove(&payload_id);
+                                return Err(anyhow!(
+                                    "Payload larger than its declared {} bytes",
+                                    header.total_size()
+                                ));
+                            }
                             buffer.extend(body);
                         }
 

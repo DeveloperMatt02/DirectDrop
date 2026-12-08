@@ -584,7 +584,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
                         info!("Processing PayloadType::Bytes");
                         let payload_id = header.id();
 
-                        if header.total_size() > SANE_FRAME_LENGTH.into() {
+                        if header.total_size() < 0 || header.total_size() > SANE_FRAME_LENGTH.into() {
                             self.state.payload_buffers.remove(&payload_id);
                             return Err(anyhow!(
                                 "Payload too large: {} bytes",
@@ -610,6 +610,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
 
                         let buffer = self.state.payload_buffers.get_mut(&payload_id).unwrap();
                         if let Some(body) = &chunk.body {
+                            // The peer declared the size: never hold more than that.
+                            if buffer.len().saturating_add(body.len()) > header.total_size() as usize {
+                                self.state.payload_buffers.remove(&payload_id);
+                                return Err(anyhow!(
+                                    "Payload larger than its declared {} bytes",
+                                    header.total_size()
+                                ));
+                            }
                             buffer.extend(body);
                         }
 
@@ -617,6 +625,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
                             debug!("Chunk flags & 1 == 1 ?? End of data ??");
 
                             let inner_frame = sharing_nearby::Frame::decode(buffer.as_slice())?;
+                            self.state.payload_buffers.remove(&payload_id);
                             self.process_transfer_setup(&inner_frame).await?;
                         }
                     }
