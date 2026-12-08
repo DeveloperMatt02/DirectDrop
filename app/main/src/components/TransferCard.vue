@@ -5,6 +5,7 @@ import { open } from '@tauri-apps/plugin-shell';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useToastStore } from '../vue_lib/stores/useToastStore';
 import { ToastType } from '../vue_lib/types';
+import { errorMessage } from '../vue_lib/utils';
 import type { TransferView } from '../types/qsd';
 import { HANDSHAKE_STATES, baseName, humanSize } from '../types/qsd';
 import { avgSpeedBps, formatClock } from '../stores/transferGroups';
@@ -174,7 +175,8 @@ function clear() {
 }
 
 async function copyText() {
-	const text = meta.value?.text ?? meta.value?.payload_preview ?? '';
+	// A link's address is in `url`; `payload_preview` may only hold the page title.
+	const text = meta.value?.text ?? meta.value?.url ?? meta.value?.payload_preview ?? '';
 	if (!text) return;
 	try {
 		await writeText(text);
@@ -185,14 +187,6 @@ async function copyText() {
 	}
 }
 
-function errorMessage(e: unknown): string {
-	if (typeof e === 'string') return e;
-	if (e && typeof e === 'object' && 'message' in e && typeof (e as { message: unknown }).message === 'string') {
-		return (e as { message: string }).message;
-	}
-	if (e instanceof Error) return e.message;
-	return 'Could not open target';
-}
 
 function isHttpUrl(url: string): boolean {
 	return /^https?:\/\//i.test(url);
@@ -204,7 +198,7 @@ async function openFile() {
 	try {
 		await invoke('qsd_open_path', { name: fileName, reveal: false });
 	} catch (e) {
-		toasts.addToast(errorMessage(e), ToastType.Error);
+		toasts.addToast(errorMessage(e, 'Could not open it'), ToastType.Error);
 		console.error(e);
 	}
 }
@@ -214,7 +208,7 @@ async function openFolder() {
 	try {
 		await invoke('qsd_open_path', { name: fileName, reveal: true });
 	} catch (e) {
-		toasts.addToast(errorMessage(e), ToastType.Error);
+		toasts.addToast(errorMessage(e, 'Could not open it'), ToastType.Error);
 		console.error(e);
 	}
 }

@@ -141,3 +141,13 @@ export const utils = {
 	validateSendFiles,
 };
 export type UtilsType = typeof utils;
+
+/** Text of an error from a Tauri command (a `GuiError` object, a string or an `Error`). */
+export function errorMessage(e: unknown, fallback: string): string {
+	if (typeof e === 'string') return e;
+	if (e && typeof e === 'object' && 'message' in e && typeof (e as { message: unknown }).message === 'string') {
+		return (e as { message: string }).message;
+	}
+	if (e instanceof Error) return e.message;
+	return fallback;
+}

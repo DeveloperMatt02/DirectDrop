@@ -5,7 +5,7 @@ import { useDevicesStore } from '../stores/devices';
 import { useSessionStore } from '../stores/session';
 import { useToastStore } from '../vue_lib/stores/useToastStore';
 import { ToastType } from '../vue_lib/types';
-import { sendToBle, sendToEndpoint } from '../vue_lib/utils';
+import { errorMessage, sendToBle, sendToEndpoint } from '../vue_lib/utils';
 import { BLE_SEND_FAILED_MESSAGE, bleReceiverLabel, isBleScanStale, isTerminalState } from '../types/qsd';
 import { useTransfersStore } from '../stores/transfers';
 import DeviceRow from './DeviceRow.vue';
@@ -56,9 +56,10 @@ const lastScanLabel = computed(() => {
 // lo store non ha ancora nessuna card. Si azzera al terminale (il backend ora
 // emette sempre un terminale, anche sui fallimenti pre-handshake).
 const pendingBle = ref<string | null>(null);
+// Also on pendingBle: a send that fails at once can end before sendToBle returns its id.
 watch(
-	() => transfers.items,
-	(items) => {
+	[() => transfers.items, pendingBle],
+	([items]) => {
 		if (pendingBle.value) {
 			const t = items.get(pendingBle.value);
 			if (t && isTerminalState(t.state)) {
@@ -80,6 +81,7 @@ async function selectEndpoint(id: string) {
 		toasts.addToast('Sending…', ToastType.Info);
 	} catch (e) {
 		console.error(e);
+		toasts.addToast(errorMessage(e, 'Could not start the send'), ToastType.Error);
 	}
 }
 
@@ -121,6 +123,7 @@ async function selectBle(receiverId: string) {
 	} catch (e) {
 		pendingBle.value = null;
 		console.error(e);
+		toasts.addToast(errorMessage(e, 'Could not start the send'), ToastType.Error);
 	}
 }
 </script>
@@ -154,7 +157,7 @@ async function selectBle(receiverId: string) {
 			<span class="flex-1" />
 			<span v-if="lastScanLabel !== null" class="font-mono text-[11px] tabular-nums text-faint">{{ lastScanLabel }}</span>
 			<button
-				type="button" :disabled="scanning"
+				type="button" :disabled="scanning || pendingBle !== null"
 				class="qsd-action"
 				aria-label="Scan for Bluetooth receivers" @click="scanBle">
 				{{ scanning ? 'SCANNING…' : 'SCAN' }}
