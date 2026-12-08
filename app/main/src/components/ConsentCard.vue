@@ -38,7 +38,7 @@ const frac = computed(() => {
 });
 
 const description = computed(() => describeTransfer(props.transfer.metadata));
-const deviceName = computed(() => props.transfer.metadata?.source?.name ?? 'UNKNOWN');
+const deviceName = computed(() => props.transfer.metadata?.source?.name || 'Unknown device');
 const pin = computed(() => props.transfer.metadata?.pin_code ?? null);
 const files = computed(() => props.transfer.metadata?.files ?? []);
 </script>
@@ -48,7 +48,7 @@ const files = computed(() => props.transfer.metadata?.files ?? []);
 		<div class="flex items-start gap-4">
 			<div class="min-w-0 flex-1">
 				<p class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
-					CONSENT // UKEY2
+					Incoming transfer
 				</p>
 				<p class="mt-1 text-[13px] text-ink">
 					<span class="font-semibold">{{ deviceName }}</span>
@@ -71,7 +71,7 @@ const files = computed(() => props.transfer.metadata?.files ?? []);
 					x="30" y="34" text-anchor="middle"
 					class="fill-ink" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace"
 					data-testid="consent-countdown">
-					{{ transfer.ui.expired ? 'EXP' : `${remainingSec ?? '–'}s` }}
+					{{ transfer.ui.expired ? 'Expired' : `${remainingSec ?? '-'} s` }}
 				</text>
 			</svg>
 		</div>
@@ -81,7 +81,7 @@ const files = computed(() => props.transfer.metadata?.files ?? []);
 			{{ pin }}
 		</p>
 		<p v-else class="mt-2 text-center font-mono text-[12px] text-faint">
-			NO PIN PROVIDED
+			No PIN
 		</p>
 		<ul v-if="files.length > 0" class="mt-1 space-y-0.5 font-mono text-[11px] text-dim">
 			<li
@@ -95,13 +95,13 @@ const files = computed(() => props.transfer.metadata?.files ?? []);
 				type="button" :disabled="disabled"
 				class="qsd-action qsd-action-primary flex-1"
 				@click="emit('accept')">
-				ACCEPT
+				Accept
 			</button>
 			<button
 				type="button" :disabled="disabled"
 				class="qsd-action flex-1"
 				@click="emit('decline')">
-				DECLINE
+				Decline
 			</button>
 		</div>
 	</section>

@@ -39,7 +39,7 @@ async function renderDrawer() {
 
 /** The KEEP RUNNING ON CLOSE row: <button aria-pressed=…>…label…ON|OFF</button>. */
 function keepRunningRow(html: string) {
-	const m = html.match(/<button[^>]*aria-pressed="(true|false)"[^>]*>\s*<span[^>]*>KEEP RUNNING ON CLOSE<\/span>\s*<span[^>]*>(ON|OFF)<\/span>/);
+	const m = html.match(/<button[^>]*aria-pressed="(true|false)"[^>]*>\s*<span[^>]*>Keep running when closed<\/span>\s*<span[^>]*>(On|Off)<\/span>/);
 	return m ? { pressed: m[1], shown: m[2] } : null;
 }
 
@@ -52,8 +52,8 @@ describe('SettingsDrawer: KEEP RUNNING ON CLOSE', () => {
 
 	test('default realclose=false (window hides, app keeps running) shows ON, aria-pressed true, with the hint', async () => {
 		const { html } = await renderDrawer();
-		expect(keepRunningRow(html)).toEqual({ pressed: 'true', shown: 'ON' });
-		expect(html).toContain('ON: CLOSING THE WINDOW HIDES IT AND DIRECTDROP KEEPS RUNNING. OFF: CLOSING THE WINDOW QUITS.');
+		expect(keepRunningRow(html)).toEqual({ pressed: 'true', shown: 'On' });
+		expect(html).toContain('On: closing the window hides it and DirectDrop keeps receiving. Off: closing the window quits.');
 	});
 
 	test('stored realclose=true reads as OFF; a click saves realclose=false (ON), another saves true (OFF)', async () => {

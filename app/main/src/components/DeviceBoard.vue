@@ -48,8 +48,8 @@ const bleStale = computed(() => isBleScanStale(lastScanAt.value, now.value));
 const lastScanLabel = computed(() => {
 	if (lastScanAt.value === null) return null;
 	const ageS = Math.floor((now.value - lastScanAt.value) / 1000);
-	if (ageS < 5) return 'JUST NOW';
-	return `${ageS}s AGO`;
+	if (ageS < 5) return 'now';
+	return `${ageS} s ago`;
 });
 
 // Send BLE in corso (send_id): copre anche la finestra di connessione, quando
@@ -78,7 +78,7 @@ async function selectEndpoint(id: string) {
 	}
 	try {
 		await sendToEndpoint(id, props.stagedFiles);
-		toasts.addToast('Sending…', ToastType.Info);
+		toasts.addToast('Sending', ToastType.Info);
 	} catch (e) {
 		console.error(e);
 		toasts.addToast(errorMessage(e, 'Could not start the send'), ToastType.Error);
@@ -89,10 +89,10 @@ async function scanBle() {
 	try {
 		const res = await devices.scanBle();
 		if (res.length === 0) {
-			toasts.addToast('No phones found — open Receive on the phone and retry', ToastType.Info);
+			toasts.addToast('No phone found. Open Receive on the phone and scan again.', ToastType.Info);
 		}
 	} catch (e) {
-		toasts.addToast('Bluetooth scan failed — is Bluetooth on?', ToastType.Error);
+		toasts.addToast('Bluetooth scan failed. Is Bluetooth on?', ToastType.Error);
 		console.error(e);
 	}
 }
@@ -114,12 +114,12 @@ async function selectBle(receiverId: string) {
 			(t) => t.kind === 'Outbound' && !isTerminalState(t.state),
 		);
 	if (busy) {
-		toasts.addToast('A send is already in progress — wait or cancel it', ToastType.Info);
+		toasts.addToast('A send is already running. Wait for it or cancel it.', ToastType.Info);
 		return;
 	}
 	try {
 		pendingBle.value = await sendToBle(receiverId, props.stagedFiles);
-		toasts.addToast('Sending over Bluetooth… accept on the phone', ToastType.Info);
+		toasts.addToast('Sending over Bluetooth. Accept on the phone.', ToastType.Info);
 	} catch (e) {
 		pendingBle.value = null;
 		console.error(e);
@@ -132,13 +132,13 @@ async function selectBle(receiverId: string) {
 	<section aria-label="Nearby devices" class="flex min-h-0 min-w-0 flex-col gap-2">
 		<div class="flex items-baseline justify-between gap-2">
 			<h2 class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
-				NEARBY DEVICES · {{ endpoints.length }}
+				Nearby devices ({{ endpoints.length }})
 			</h2>
-			<span v-if="bleHint !== null" class="font-mono text-[11px] tabular-nums text-rx">BLE HINT · {{ bleHint }}s AGO</span>
-			<span v-else class="font-mono text-[11px] text-faint">BLE · NO HINT</span>
+			<span v-if="bleHint !== null" class="font-mono text-[11px] tabular-nums text-rx">Phone heard over Bluetooth {{ bleHint }} s ago</span>
+			<span v-else class="font-mono text-[11px] text-faint">No phone heard over Bluetooth</span>
 		</div>
 		<p v-if="!hasStaged" class="font-mono text-[11px] text-faint">
-			STAGE FILES FIRST, THEN PRESS SEND.
+			Add files first, then press Send.
 		</p>
 		<div v-if="endpoints.length > 0" class="flex flex-col gap-1.5" role="list">
 			<DeviceRow
@@ -146,21 +146,21 @@ async function selectBle(receiverId: string) {
 				:disabled="!hasStaged" @select="selectEndpoint" />
 		</div>
 		<p v-else class="rounded-lg border border-dashed border-seam px-3 py-2 font-mono text-[11px] text-faint">
-			NO PEERS. KEEP THE PHONE RECEIVE SCREEN OPEN, BOTH UNLOCKED.
+			No devices on this network. Keep the phone on its Receive screen, both unlocked.
 		</p>
 
 		<div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-seam pt-2">
 			<h2 class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
-				NEARBY OVER BLUETOOTH · {{ bleSorted.length }}
+				Nearby over Bluetooth ({{ bleSorted.length }})
 			</h2>
-			<span class="font-mono text-[10px] text-faint">NO SHARED NETWORK NEEDED</span>
+			<span class="font-mono text-[10px] text-faint">No shared Wi-Fi needed</span>
 			<span class="flex-1" />
 			<span v-if="lastScanLabel !== null" class="font-mono text-[11px] tabular-nums text-faint">{{ lastScanLabel }}</span>
 			<button
 				type="button" :disabled="scanning || pendingBle !== null"
 				class="qsd-action"
 				aria-label="Scan for Bluetooth receivers" @click="scanBle">
-				{{ scanning ? 'SCANNING…' : 'SCAN' }}
+				{{ scanning ? 'Scanning' : 'Scan' }}
 			</button>
 		</div>
 		<div v-if="bleSorted.length > 0" class="flex flex-col gap-1.5" role="list" aria-label="Bluetooth receivers">
@@ -188,7 +188,7 @@ async function selectBle(receiverId: string) {
 					class="qsd-action shrink-0"
 					aria-label="Scan results are old, scan again before sending"
 					@click="scanBle">
-					SCAN AGAIN
+					Scan again
 				</button>
 				<button
 					v-else
@@ -196,16 +196,16 @@ async function selectBle(receiverId: string) {
 					class="qsd-action qsd-action-primary shrink-0"
 					:aria-label="`Send staged files to ${bleReceiverLabel(r)} over Bluetooth`"
 					@click="selectBle(`${r.endpoint_id}-${r.address}`)">
-					SEND
+					Send
 				</button>
 			</div>
 		</div>
 		<template v-else-if="hasStaged">
 			<p v-if="lastScanAt === null" class="rounded-lg border border-dashed border-seam px-3 py-2 font-mono text-[11px] text-faint">
-				NOT SCANNED YET — PRESS SCAN WITH THE PHONE ON ITS RECEIVE SCREEN.
+				Not scanned yet. Put the phone on its Receive screen and press Scan.
 			</p>
 			<p v-else class="rounded-lg border border-dashed border-seam px-3 py-2 font-mono text-[11px] text-faint">
-				NONE FOUND — IS THE PHONE ON ITS RECEIVE SCREEN?
+				No phone found. Is it on its Receive screen?
 			</p>
 		</template>
 	</section>

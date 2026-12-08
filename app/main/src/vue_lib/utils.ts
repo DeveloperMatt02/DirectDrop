@@ -41,7 +41,7 @@ export async function sendToEndpoint(endpointId: string, files: string[]): Promi
 	const devices = useDevicesStore();
 	const ep: EndpointDto | undefined = devices.endpoints.get(endpointId);
 	if (!ep?.ip || !ep?.port) {
-		toasts.addToast('Device address unknown — wait for discovery', ToastType.Error);
+		toasts.addToast('Device address not known yet. Wait a moment and try again.', ToastType.Error);
 		throw new Error('endpoint address unknown');
 	}
 	const id = crypto.randomUUID();
@@ -60,7 +60,7 @@ export async function sendToBle(receiverId: string, files: string[]): Promise<st
 	const devices = useDevicesStore();
 	const rec: BleReceiverDto | undefined = devices.bleReceivers.get(receiverId);
 	if (!rec) {
-		toasts.addToast('Device unknown — re-scan Bluetooth first', ToastType.Error);
+		toasts.addToast('Phone not found. Scan again.', ToastType.Error);
 		throw new Error('ble receiver unknown (re-scan?)');
 	}
 	return await useTransfersStore().sendBle({ receiver_id: bleKey(rec), files });

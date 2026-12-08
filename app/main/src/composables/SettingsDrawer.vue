@@ -106,7 +106,7 @@ async function openDownloadPicker() {
 async function saveDeviceName() {
 	try {
 		await session.setDeviceName(draftName.value);
-		toasts.addToast('Device name saved — applies to new announcements', ToastType.Info);
+		toasts.addToast('Device name saved. Phones see it from their next scan.', ToastType.Info);
 	} catch (e) {
 		toasts.addToast(e instanceof Error ? e.message : 'Invalid device name', ToastType.Error);
 	}
@@ -127,51 +127,51 @@ defineExpose({ loadPrefs, keepRunning, realclose, toggleKeepRunning });
 		<aside class="absolute top-0 right-0 h-full w-[360px] max-w-[92vw] flex flex-col border-l border-seam bg-panel text-ink">
 			<div class="flex items-center justify-between px-4 h-12 border-b border-seam shrink-0">
 				<h2 class="text-[13px] font-bold tracking-[0.2em] text-ink">
-					SETTINGS
+					Settings
 				</h2>
 				<button type="button" class="qsd-action" @click="close" autofocus>
-					CLOSE
+					Close
 				</button>
 			</div>
 			<div class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 text-[12px]">
 				<div>
-					<label class="text-[11px] tracking-[0.15em] text-faint" for="qsd-device-name">DEVICE NAME</label>
+					<label class="text-[11px] tracking-[0.15em] text-faint" for="qsd-device-name">Device name</label>
 					<input
 						id="qsd-device-name" v-model="draftName" type="text" maxlength="255"
 						class="mt-1 w-full bg-ground border border-seam px-2 py-1.5 text-ink" @change="saveDeviceName">
 					<p class="text-faint mt-1">
-						APPLIES TO NEW ANNOUNCEMENTS. NEVER RESTARTS MID-TRANSFER.
+						Phones see the new name from their next scan. Transfers in progress are not affected.
 					</p>
 				</div>
 				<div>
 					<p class="text-[11px] tracking-[0.15em] text-faint">
-						DOWNLOAD DIR
+						Download folder
 					</p>
 					<button type="button" class="mt-1 w-full text-left bg-ground border border-seam px-2 py-1.5 hover:border-accent" @click="openDownloadPicker">
-						<span class="block truncate tabular-nums text-ink">{{ downloadPath ?? 'SYSTEM DOWNLOAD DIR' }}</span>
+						<span class="block truncate tabular-nums text-ink">{{ downloadPath ?? 'Downloads (default)' }}</span>
 					</button>
 				</div>
 				<div class="flex flex-col">
 					<button type="button" class="flex items-center justify-between w-full min-h-[40px] py-2 border-b border-seam" @click="toggleAutostart" :aria-pressed="autostart">
-						<span class="text-ink">START ON BOOT</span>
-						<span class="tabular-nums" :class="autostart ? 'text-rx' : 'text-faint'">{{ autostart ? 'ON' : 'OFF' }}</span>
+						<span class="text-ink">Start at login</span>
+						<span class="tabular-nums" :class="autostart ? 'text-rx' : 'text-faint'">{{ autostart ? 'On' : 'Off' }}</span>
 					</button>
 					<button
 						type="button" class="flex items-center justify-between w-full min-h-[40px] py-2"
 						:aria-pressed="keepRunning" aria-describedby="qsd-keep-running-hint" @click="toggleKeepRunning">
-						<span class="text-ink">KEEP RUNNING ON CLOSE</span>
-						<span class="tabular-nums" :class="keepRunning ? 'text-rx' : 'text-faint'">{{ keepRunning ? 'ON' : 'OFF' }}</span>
+						<span class="text-ink">Keep running when closed</span>
+						<span class="tabular-nums" :class="keepRunning ? 'text-rx' : 'text-faint'">{{ keepRunning ? 'On' : 'Off' }}</span>
 					</button>
 					<p id="qsd-keep-running-hint" class="py-1.5 border-b border-seam text-[11px] text-faint">
-						ON: CLOSING THE WINDOW HIDES IT AND DIRECTDROP KEEPS RUNNING. OFF: CLOSING THE WINDOW QUITS.
+						On: closing the window hides it and DirectDrop keeps receiving. Off: closing the window quits.
 					</p>
 					<button type="button" class="flex items-center justify-between w-full min-h-[40px] py-2 border-b border-seam" @click="toggleStartMinimized" :aria-pressed="startminimized">
-						<span class="text-ink">START MINIMIZED</span>
-						<span class="tabular-nums" :class="startminimized ? 'text-rx' : 'text-faint'">{{ startminimized ? 'ON' : 'OFF' }}</span>
+						<span class="text-ink">Start minimized</span>
+						<span class="tabular-nums" :class="startminimized ? 'text-rx' : 'text-faint'">{{ startminimized ? 'On' : 'Off' }}</span>
 					</button>
 				</div>
 				<p v-if="port !== null" class="tabular-nums text-faint">
-					PORT {{ port }} · READ-ONLY
+					Port {{ port }} (read-only)
 				</p>
 			</div>
 		</aside>

@@ -84,15 +84,15 @@ describe('transfer row', () => {
 		useTransfersStore().timing.set('rx-1', { startedAt: 1000, endedAt: 5000 });
 		const html = await render(TransferCard, { transfer: view('Finished') });
 		expect(html).toContain('data-test="avg-speed"');
-		expect(html).toContain('AVG 1 MB/s');
+		expect(html).toContain('Average 1 MB/s');
 	});
 
 	test('finished in 1 s or less, or not finished: no AVG', async () => {
 		const s = useTransfersStore();
 		s.timing.set('rx-1', { startedAt: 1000, endedAt: 2000 });
-		expect(await render(TransferCard, { transfer: view('Finished') })).not.toContain('AVG');
+		expect(await render(TransferCard, { transfer: view('Finished') })).not.toContain('Average');
 		s.timing.set('rx-1', { startedAt: 1000, endedAt: 9000 });
-		expect(await render(TransferCard, { transfer: view('Cancelled') })).not.toContain('AVG');
+		expect(await render(TransferCard, { transfer: view('Cancelled') })).not.toContain('Average');
 	});
 
 	test('active row: badge, fallback notice, live speed, ETA and CANCEL in the row', async () => {
@@ -100,63 +100,64 @@ describe('transfer row', () => {
 			transfer: view('ReceivingFiles', 'Inbound', { ack: MB, transport: bleFallback }),
 		});
 		expect(html).toContain('data-test="transport-badge"');
-		expect(html).toContain('BLUETOOTH');
-		expect(html).toContain('TRANSFER ON BLUETOOTH: WI-FI DIRECT UNAVAILABLE — WI-FI IS OFF ON THIS PC');
-		expect(html).toMatch(/RX 0 B\/s/);
-		expect(html).toContain('ETA');
+		expect(html).toContain('Bluetooth');
+		expect(html).toContain('Transfer on Bluetooth: Wi-Fi Direct unavailable (Wi-Fi is off on this PC)');
+		expect(html).toMatch(/>\s*0 B\/s\s*</);
+		// No speed measured yet: no time estimate rather than a placeholder.
+		expect(html).not.toContain(' left');
 		expect(html).toContain('role="progressbar"');
-		expect(html).toMatch(button('CANCEL'));
-		expect(html).not.toMatch(button('CLEAR'));
-		expect(html).not.toContain('OPEN FOLDER');
+		expect(html).toMatch(button('Cancel'));
+		expect(html).not.toMatch(button('Clear'));
+		expect(html).not.toContain('Open folder');
 	});
 
 	test('inbound finished: received title, open buttons, CLEAR, no CANCEL', async () => {
 		const html = await render(TransferCard, { transfer: view('Finished', 'Inbound') });
 		expect(html).toContain('data-test="transfer-inbound"');
-		expect(html).toContain('RECEIVED FROM');
-		expect(html).toMatch(button('OPEN FILE'));
-		expect(html).toMatch(button('OPEN FOLDER'));
-		expect(html).toMatch(button('CLEAR'));
-		expect(html).not.toMatch(button('CANCEL'));
+		expect(html).toContain('Received from');
+		expect(html).toMatch(button('Open file'));
+		expect(html).toMatch(button('Open folder'));
+		expect(html).toMatch(button('Clear'));
+		expect(html).not.toMatch(button('Cancel'));
 	});
 
 	test('outbound finished: sent title, no open buttons', async () => {
 		const html = await render(TransferCard, { transfer: view('Finished', 'Outbound') });
 		expect(html).toContain('data-test="transfer-outbound"');
-		expect(html).toContain('SENT TO');
-		expect(html).not.toContain('OPEN FILE');
-		expect(html).not.toContain('OPEN FOLDER');
-		expect(html).toMatch(button('CLEAR'));
+		expect(html).toContain('Sent to');
+		expect(html).not.toContain('Open file');
+		expect(html).not.toContain('Open folder');
+		expect(html).toMatch(button('Clear'));
 	});
 
 	test('outbound cancelled: "SEND TO X CANCELLED", CLEAR only', async () => {
 		const html = await render(TransferCard, { transfer: view('Cancelled', 'Outbound') });
-		expect(html).toContain('SEND TO');
-		expect(html).toContain('CANCELLED');
-		expect(html).toMatch(button('CLEAR'));
-		expect(html).not.toMatch(button('CANCEL'));
+		expect(html).toContain('Send to');
+		expect(html).toContain('cancelled');
+		expect(html).toMatch(button('Clear'));
+		expect(html).not.toMatch(button('Cancel'));
 	});
 
 	test('outbound SentIntroduction: shows WAITING FOR peer, PIN and CANCEL, no progressbar', async () => {
 		const html = await render(TransferCard, {
 			transfer: view('SentIntroduction', 'Outbound', { ack: 0, pin: '8841' }),
 		});
-		expect(html).toContain('WAITING FOR');
-		expect(html).toContain('WAITING FOR ACCEPT ON PIXEL 10');
+		expect(html).toContain('Waiting for');
+		expect(html).toContain('Waiting for Pixel 10 to accept');
 		expect(html).toContain('8841');
-		expect(html).toMatch(button('CANCEL'));
+		expect(html).toMatch(button('Cancel'));
 		expect(html).not.toContain('role="progressbar"');
-		expect(html).not.toContain('SENDING TO');
+		expect(html).not.toContain('Sending to');
 	});
 
 	test('outbound sending: TX speed and CANCEL, no open buttons', async () => {
 		const html = await render(TransferCard, {
 			transfer: view('SendingFiles', 'Outbound', { ack: MB }),
 		});
-		expect(html).toContain('SENDING TO');
-		expect(html).toMatch(/TX 0 B\/s/);
-		expect(html).toMatch(button('CANCEL'));
-		expect(html).not.toContain('OPEN FOLDER');
+		expect(html).toContain('Sending to');
+		expect(html).toMatch(/>\s*0 B\/s\s*</);
+		expect(html).toMatch(button('Cancel'));
+		expect(html).not.toContain('Open folder');
 	});
 });
 
@@ -174,12 +175,12 @@ describe('activity list', () => {
 		expect(html).toContain('data-test="group-now"');
 		expect(html).toContain('data-test="group-today"');
 		expect(html).not.toContain('data-test="group-earlier"');
-		expect(html).not.toContain('NO ACTIVITY YET');
+		expect(html).not.toContain('No activity yet');
 	});
 
 	test('empty list shows the empty state', async () => {
 		const html = await render(TransferQueue);
-		expect(html).toContain('NO ACTIVITY YET');
+		expect(html).toContain('No activity yet');
 		expect(html).not.toContain('data-test="group-');
 	});
 });

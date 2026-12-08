@@ -78,24 +78,24 @@ describe('TransferCard buttons in Finished state (§T2)', () => {
 		const transfer = makeTransferView('Files', ['photo.jpg']);
 		const { html } = await renderCard(transfer);
 
-		expect(html).toContain('OPEN FILE');
-		expect(html).toContain('OPEN FOLDER');
-		expect(html).not.toContain('RX LINK');
+		expect(html).toContain('Open file');
+		expect(html).toContain('Open folder');
+		expect(html).not.toContain('Copy link');
 	});
 
 	test('N files (3 files): renders only OPEN FOLDER button', async () => {
 		const transfer = makeTransferView('Files', ['doc1.pdf', 'doc2.pdf', 'doc3.pdf']);
 		const { html } = await renderCard(transfer);
 
-		expect(html).not.toContain('OPEN FILE');
-		expect(html).toContain('OPEN FOLDER');
+		expect(html).not.toContain('Open file');
+		expect(html).toContain('Open folder');
 	});
 
 	test('Outbound Finished: no open buttons (1 file and N files)', async () => {
 		for (const files of [['photo.jpg'], ['a.pdf', 'b.pdf']]) {
 			const { html } = await renderCard(makeTransferView('Files', files, null, 'Outbound'));
-			expect(html).not.toContain('OPEN FILE');
-			expect(html).not.toContain('OPEN FOLDER');
+			expect(html).not.toContain('Open file');
+			expect(html).not.toContain('Open folder');
 		}
 	});
 
@@ -103,26 +103,26 @@ describe('TransferCard buttons in Finished state (§T2)', () => {
 		const transfer = makeTransferView('Url', [], 'https://example.com');
 		const { html } = await renderCard(transfer);
 
-		expect(html).not.toContain('OPEN FILE');
-		expect(html).not.toContain('OPEN FOLDER');
-		expect(html).toContain('OPEN');
-		expect(html).toContain('COPY LINK');
+		expect(html).not.toContain('Open file');
+		expect(html).not.toContain('Open folder');
+		expect(html).toContain('Open');
+		expect(html).toContain('Copy link');
 	});
 
 	test('Text / WiFi: does not render open buttons', async () => {
 		const textTransfer = makeTransferView('Text', []);
 		const { html: textHtml } = await renderCard(textTransfer);
 
-		expect(textHtml).not.toContain('OPEN FILE');
-		expect(textHtml).not.toContain('OPEN FOLDER');
-		expect(textHtml).not.toContain('>OPEN<');
+		expect(textHtml).not.toContain('Open file');
+		expect(textHtml).not.toContain('Open folder');
+		expect(textHtml).not.toContain('>Open<');
 
 		const wifiTransfer = makeTransferView('WiFi', []);
 		const { html: wifiHtml } = await renderCard(wifiTransfer);
 
-		expect(wifiHtml).not.toContain('OPEN FILE');
-		expect(wifiHtml).not.toContain('OPEN FOLDER');
-		expect(wifiHtml).not.toContain('>OPEN<');
+		expect(wifiHtml).not.toContain('Open file');
+		expect(wifiHtml).not.toContain('Open folder');
+		expect(wifiHtml).not.toContain('>Open<');
 	});
 
 	test('1 file openFile invokes qsd_open_path with file name and reveal=false', async () => {
@@ -207,24 +207,25 @@ describe('TransferCard progress while sending', () => {
 		return t;
 	}
 
-	test('no byte sent yet: STARTING instead of a 0% bar', async () => {
+	test('no byte sent yet: Starting instead of a 0% bar', async () => {
 		const { html } = await renderCard(sending(0));
-		expect(html).toContain('STARTING…');
-		expect(html).not.toContain('ETA');
+		expect(html).toContain('Starting');
+		expect(html).not.toMatch(/>\s*0%\s*</);
+		expect(html).not.toContain(' left');
 		expect(html).toContain('width:100%');
 	});
 
-	test('part sent: bytes and ETA', async () => {
+	test('part sent: percent, bytes and time left', async () => {
 		const { html } = await renderCard(sending(450_000));
-		expect(html).not.toContain('STARTING…');
-		expect(html).not.toContain('FINISHING…');
-		expect(html).toContain('ETA');
+		expect(html).not.toContain('Starting');
+		expect(html).not.toContain('Finishing');
+		expect(html).toContain('50%');
 		expect(html).toContain('width:50%');
 	});
 
-	test('all bytes handed over but not finished: FINISHING', async () => {
+	test('all bytes handed over but not finished: Finishing', async () => {
 		const { html } = await renderCard(sending(900_000));
-		expect(html).toContain('FINISHING…');
-		expect(html).not.toContain('ETA');
+		expect(html).toContain('Finishing');
+		expect(html).not.toContain(' left');
 	});
 });

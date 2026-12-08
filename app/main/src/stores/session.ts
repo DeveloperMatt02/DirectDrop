@@ -60,7 +60,7 @@ export const useSessionStore = defineStore('session', () => {
 
 	async function setDeviceName(name: string) {
 		const trimmed = name.trim();
-		if (trimmed.length < 1 || trimmed.length > 255) throw new Error('Device name must be 1–255 characters');
+		if (trimmed.length < 1 || trimmed.length > 255) throw new Error('Device name must be 1 to 255 characters');
 		await invoke('qsd_set_device_name', { name: trimmed });
 		deviceName.value = trimmed;
 	}

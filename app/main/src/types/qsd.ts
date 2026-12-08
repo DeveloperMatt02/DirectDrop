@@ -234,7 +234,7 @@ export function transportLabel(medium: TransportMediumDto): string {
 export function transportNotice(t: TransportDto | null | undefined): string | null {
 	if (!t?.is_fallback) return null;
 	const head = `Transfer on ${transportLabel(t.medium)}: ${transportLabel(t.expected)} unavailable`;
-	return t.reason_text ? `${head} — ${t.reason_text}` : head;
+	return t.reason_text ? `${head} (${t.reason_text})` : head;
 }
 
 /** BLE scan results older than this are likely stale: a phone's random BLE address rotates. */
@@ -275,7 +275,7 @@ export function describeTransfer(meta: TransferMetadataDto | null): string {
 	const files = meta.files ?? [];
 	if (files.length > 0) {
 		const names =
-			files.length <= 3 ? files.join(', ') : `${files.slice(0, 2).join(', ')}, … (${files.length} files)`;
+			files.length <= 3 ? files.join(', ') : `${files.length} files: ${files.slice(0, 2).join(', ')} and ${files.length - 2} more`;
 		return `${names} (${size})`;
 	}
 	switch (meta.payload_kind) {

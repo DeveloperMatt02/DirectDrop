@@ -67,7 +67,7 @@ defineExpose({ stageFiles });
 <template>
 	<section aria-label="Send files" class="flex min-w-0 flex-col gap-2">
 		<h2 class="font-mono text-[11px] font-semibold tracking-[0.2em] text-dim">
-			SEND FILES
+			Send files
 		</h2>
 		<button
 			type="button"
@@ -82,19 +82,19 @@ defineExpose({ stageFiles });
 				</svg>
 			</span>
 			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span v-if="!hasStaged" class="font-mono text-[12px] font-semibold text-ink">DROP FILES OR SELECT</span>
+				<span v-if="!hasStaged" class="font-mono text-[12px] font-semibold text-ink">Drop files here or select them</span>
 				<span v-else class="truncate font-mono text-[12px] font-semibold tabular-nums text-ink">
-					{{ stagedFiles.length }} STAGED · {{ baseName(stagedFiles[0]) }}{{ stagedFiles.length > 1 ? ` +${stagedFiles.length - 1}` : '' }}
+					{{ baseName(stagedFiles[0]) }}{{ stagedFiles.length > 1 ? ` and ${stagedFiles.length - 1} more` : '' }}
 				</span>
-				<span class="font-mono text-[10px] text-dim">REGULAR FILES ONLY — FOLDERS REJECTED</span>
+				<span class="font-mono text-[10px] text-dim">Files only, no folders</span>
 			</span>
-			<span class="shrink-0 rounded-md border border-seam px-3 py-1.5 font-mono text-[11px] font-semibold text-ink" aria-hidden="true">SELECT</span>
+			<span class="shrink-0 rounded-md border border-seam px-3 py-1.5 font-mono text-[11px] font-semibold text-ink" aria-hidden="true">Select</span>
 		</button>
 		<button
 			v-if="hasStaged" type="button"
 			class="qsd-action self-end"
 			@click="emit('clearSending')">
-			CLEAR STAGED
+			Clear
 		</button>
 	</section>
 </template>

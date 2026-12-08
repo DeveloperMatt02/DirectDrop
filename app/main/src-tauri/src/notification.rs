@@ -15,7 +15,7 @@ pub fn send_request_notification(
     id: String,
     app_handle: &AppHandle,
 ) {
-    let pin = pin.map(|p| format!(" · PIN {p}")).unwrap_or_default();
+    let pin = pin.map(|p| format!(" (PIN {p})")).unwrap_or_default();
     let body = format!("{name} wants to share with you{pin}");
 
     #[cfg(not(target_os = "linux"))]
@@ -68,7 +68,7 @@ pub fn send_request_notification(
 }
 
 pub fn send_temporarily_notification(app_handle: &AppHandle) {
-    let body = "DirectDrop is temporarily hidden".to_string();
+    let body = "A phone nearby wants to share, but DirectDrop is hidden".to_string();
 
     #[cfg(not(target_os = "linux"))]
     let _ = app_handle
@@ -82,7 +82,7 @@ pub fn send_temporarily_notification(app_handle: &AppHandle) {
     match Notification::new()
         .summary("DirectDrop")
         .body(&body)
-        .action("visible", "Be visible (1m)")
+        .action("visible", "Be visible for 1 minute")
         .action("ignore", "Ignore")
         .id(1919)
         .show()

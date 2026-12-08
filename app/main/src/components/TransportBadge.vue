@@ -7,8 +7,8 @@ const props = defineProps({
 	transport: { type: Object as () => TransportDto | null | undefined, default: null },
 });
 
-const label = computed(() => (props.transport ? transportLabel(props.transport.medium).toUpperCase() : null));
-const notice = computed(() => transportNotice(props.transport)?.toUpperCase() ?? null);
+const label = computed(() => (props.transport ? transportLabel(props.transport.medium) : null));
+const notice = computed(() => transportNotice(props.transport) ?? null);
 </script>
 
 <!-- The default slot sits next to the medium (TransferCard puts the speed there). -->

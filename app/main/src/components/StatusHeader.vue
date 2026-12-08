@@ -33,13 +33,13 @@ const tempLeft = computed(() => {
 });
 
 const statusLine = computed(() => {
-	if (visibility.value === 'Visible') return 'VISIBLE TO NEARBY DEVICES';
+	if (visibility.value === 'Visible') return 'Visible to nearby devices';
 	if (visibility.value === 'Temporarily') {
 		return tempLeft.value !== null
-			? `VISIBLE FOR 0:${String(tempLeft.value).padStart(2, '0')}`
-			: 'TEMPORARILY VISIBLE';
+			? `Visible for 0:${String(tempLeft.value).padStart(2, '0')}`
+			: 'Temporarily visible';
 	}
-	return 'HIDDEN FROM NEARBY DEVICES';
+	return 'Hidden from nearby devices';
 });
 
 const options: { value: VisibilityDto; label: string }[] = [
@@ -83,7 +83,7 @@ async function setVisibility(v: VisibilityDto) {
 				</div>
 				<div class="min-w-0 min-[760px]:w-full">
 					<p class="text-[15px] font-semibold text-ink truncate" :title="deviceName">
-						{{ deviceName || '…' }}
+						{{ deviceName || 'Loading' }}
 					</p>
 					<p class="mt-0.5 font-mono text-[11px] tabular-nums text-dim" aria-live="polite">
 						{{ statusLine }}
@@ -108,15 +108,15 @@ async function setVisibility(v: VisibilityDto) {
 		<dl class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] min-w-0 min-[760px]:mt-auto min-[760px]:flex-col">
 			<div class="flex gap-2 min-w-0">
 				<dt class="text-faint shrink-0">
-					DOWNLOADS
+					Downloads
 				</dt>
 				<dd class="text-dim truncate" :title="downloadPath ?? ''">
-					{{ downloadPath ?? 'SYSTEM DOWNLOAD DIR' }}
+					{{ downloadPath ?? 'Downloads (default)' }}
 				</dd>
 			</div>
 			<div v-if="port !== null" class="flex gap-2">
 				<dt class="text-faint">
-					PORT
+					Port
 				</dt>
 				<dd class="text-dim tabular-nums">
 					{{ port }}

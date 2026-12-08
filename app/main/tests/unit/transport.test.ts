@@ -47,7 +47,7 @@ describe('transport notice', () => {
 	});
 	test('only fallbacks get a notice', () => {
 		expect(transportNotice(bleFallback)).toBe(
-			"Transfer on Bluetooth: Wi-Fi Direct unavailable — the phone couldn't join the Wi-Fi link",
+			"Transfer on Bluetooth: Wi-Fi Direct unavailable (the phone couldn't join the Wi-Fi link)",
 		);
 		expect(transportNotice(wifiDirect)).toBeNull();
 		expect(transportNotice(lanNoHelper)).toBeNull();
@@ -61,14 +61,14 @@ describe('transport notice', () => {
 describe('TransportBadge', () => {
 	test('medium only when not a fallback', async () => {
 		const html = await renderBadge(lanNoHelper);
-		expect(html).toContain('WI-FI LAN');
-		expect(html).not.toContain('UNAVAILABLE');
+		expect(html).toContain('Wi-Fi LAN');
+		expect(html).not.toContain('unavailable');
 	});
 	test('fallback shows the reason', async () => {
 		const html = await renderBadge(bleFallback);
-		expect(html).toContain('BLUETOOTH');
-		expect(html).toContain('WI-FI DIRECT UNAVAILABLE');
-		expect(html).toContain('JOIN THE WI-FI LINK');
+		expect(html).toContain('Bluetooth');
+		expect(html).toContain('Wi-Fi Direct unavailable');
+		expect(html).toContain('join the Wi-Fi link');
 	});
 	test('nothing without a transport', async () => {
 		expect(await renderBadge(null)).not.toContain('transport-badge');

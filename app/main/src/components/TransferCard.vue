@@ -22,7 +22,7 @@ const toasts = useToastStore();
 
 const t = computed(() => props.transfer);
 const meta = computed(() => props.transfer.metadata);
-const deviceName = computed(() => meta.value?.source?.name ?? 'UNKNOWN');
+const deviceName = computed(() => meta.value?.source?.name || 'Unknown device');
 const files = computed(() => meta.value?.files ?? []);
 const isConsent = computed(() => t.value.state === 'WaitingForUserConsent' && t.value.kind !== 'Outbound');
 const isOutboundWaiting = computed(() => isOutboundWaitingState(t.value));
@@ -39,38 +39,40 @@ const timing = computed(() => transfers.timing.get(t.value.id));
 const title = computed(() => {
 	const rx = isInbound.value;
 	const st = t.value.state;
-	if (isActive.value) return { verb: rx ? 'RECEIVING FROM' : 'SENDING TO', suffix: '' };
-	if (st === 'Finished') return { verb: rx ? 'RECEIVED FROM' : 'SENT TO', suffix: '' };
-	const failed = { Cancelled: 'CANCELLED', Rejected: 'DECLINED', Disconnected: 'INTERRUPTED' } as Record<string, string>;
-	if (failed[st]) return { verb: rx ? 'RECEIVE FROM' : 'SEND TO', suffix: failed[st] };
-	if (isOutboundWaiting.value) return { verb: 'WAITING FOR', suffix: '' };
-	return { verb: rx ? 'CONNECTING WITH' : 'CONNECTING TO', suffix: '' };
+	if (isActive.value) return { verb: rx ? 'Receiving from' : 'Sending to', suffix: '' };
+	if (st === 'Finished') return { verb: rx ? 'Received from' : 'Sent to', suffix: '' };
+	const failed = { Cancelled: 'cancelled', Rejected: 'declined', Disconnected: 'interrupted' } as Record<string, string>;
+	if (failed[st]) return { verb: rx ? 'Receive from' : 'Send to', suffix: failed[st] };
+	if (isOutboundWaiting.value) return { verb: 'Waiting for', suffix: '' };
+	return { verb: rx ? 'Connecting with' : 'Connecting to', suffix: '' };
 });
 
 const status = computed(() => {
 	const st = t.value.state;
 	const dir = isInbound.value ? 'text-rx' : 'text-tx';
-	if (st === 'Finished') return { label: 'DONE', cls: dir };
-	if (st === 'Cancelled') return { label: 'CANCELLED', cls: 'text-cancel' };
-	if (st === 'Rejected') return { label: 'DECLINED', cls: 'text-cancel' };
-	if (st === 'Disconnected') return { label: 'LINK LOST', cls: 'text-cancel' };
+	if (st === 'Finished') return { label: 'Done', cls: dir };
+	if (st === 'Cancelled') return { label: 'Cancelled', cls: 'text-cancel' };
+	if (st === 'Rejected') return { label: 'Declined', cls: 'text-cancel' };
+	if (st === 'Disconnected') return { label: 'Link lost', cls: 'text-cancel' };
+	if (isStarting.value) return { label: 'Starting', cls: 'text-dim' };
+	if (isFinishing.value) return { label: 'Finishing', cls: dir };
 	if (isActive.value) return { label: `${Math.round(frac.value * 100)}%`, cls: dir };
-	if (isOutboundWaiting.value && (st === 'SentIntroduction' || st === 'WaitingForUserConsent')) return { label: 'WAITING', cls: 'text-dim' };
-	return { label: 'HANDSHAKE', cls: 'text-dim' };
+	if (isOutboundWaiting.value && (st === 'SentIntroduction' || st === 'WaitingForUserConsent')) return { label: 'Waiting', cls: 'text-dim' };
+	return { label: 'Connecting', cls: 'text-dim' };
 });
 
 /** Metadata line: file count and size, or the payload kind. */
 const summary = computed(() => {
 	const m = meta.value;
 	if (!m) return '';
-	const size = (m.total_bytes ?? 0) > 0 ? ` · ${humanSize(m.total_bytes)}` : '';
+	const size = (m.total_bytes ?? 0) > 0 ? `, ${humanSize(m.total_bytes)}` : '';
 	if (files.value.length > 0 || m.payload_kind === 'Files') {
 		const n = files.value.length;
-		return `${n} FILE${n === 1 ? '' : 'S'}${size}`;
+		return `${n} file${n === 1 ? '' : 's'}${size}`;
 	}
-	if (m.payload_kind === 'Text') return `TEXT${size}`;
-	if (m.payload_kind === 'Url') return 'LINK';
-	if (m.payload_kind === 'WiFi') return `WI-FI${m.wifi_ssid ? ` · ${m.wifi_ssid}` : ''}`;
+	if (m.payload_kind === 'Text') return `Text${size}`;
+	if (m.payload_kind === 'Url') return 'Link';
+	if (m.payload_kind === 'WiFi') return `Wi-Fi network${m.wifi_ssid ? ` ${m.wifi_ssid}` : ''}`;
 	return size.slice(3);
 });
 
@@ -135,7 +137,7 @@ const speedBps = computed(() => {
 const eta = computed(() => {
 	const total = meta.value?.total_bytes ?? 0;
 	const ack = meta.value?.ack_bytes ?? 0;
-	if (!total || speedBps.value <= 0) return '—';
+	if (!total || speedBps.value <= 0) return null;
 	const s = Math.ceil((total - ack) / speedBps.value);
 	if (s <= 0) return '0:00';
 	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -212,13 +214,13 @@ async function openTarget() {
 	const url = meta.value?.url ?? null;
 	if (url) {
 		if (!isHttpUrl(url)) {
-			toasts.addToast('Could not open target', ToastType.Error);
+			toasts.addToast('Could not open the link', ToastType.Error);
 			return;
 		}
 		try {
 			await open(url);
 		} catch (e) {
-			toasts.addToast('Could not open target', ToastType.Error);
+			toasts.addToast('Could not open the link', ToastType.Error);
 			console.error(e);
 		}
 		return;
@@ -264,28 +266,27 @@ defineExpose({ openFile, openFolder, openTarget });
 			</div>
 			<p class="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] tabular-nums text-dim">
 				<span v-if="summary">{{ summary }}</span>
-				<span v-if="summary" aria-hidden="true">·</span>
 				<span class="font-semibold" :class="status.cls">{{ status.label }}</span>
 			</p>
 
 			<TransportBadge :transport="t.transport" class="mt-1.5">
 				<span v-if="isActive" class="tabular-nums" :class="isSending ? 'text-tx' : 'text-rx'" aria-live="polite">
-					{{ isSending ? 'TX' : 'RX' }} {{ humanSize(speedBps) }}/s
+					{{ humanSize(speedBps) }}/s
 				</span>
 				<span v-else-if="avgBps !== null" class="tabular-nums text-dim" data-test="avg-speed">
-					AVG {{ humanSize(avgBps) }}/s
+					Average {{ humanSize(avgBps) }}/s
 				</span>
 			</TransportBadge>
 
 			<template v-if="isOutboundWaiting">
 				<p class="mt-1.5 font-mono text-[11px] text-dim" aria-live="polite">
-					WAITING FOR ACCEPT ON {{ outboundPeer.toUpperCase() }} — CHECK THE PIN THERE, NO BUTTON HERE<template v-if="outboundPin">
-						· PIN <span class="font-semibold text-ink">{{ outboundPin }}</span>
+					Waiting for {{ outboundPeer }} to accept.<template v-if="outboundPin">
+						Check that the phone shows PIN <span class="font-semibold text-ink">{{ outboundPin }}</span>.
 					</template>
 				</p>
 				<div class="mt-2 flex justify-end">
 					<button type="button" class="qsd-action qsd-action-cancel" @click="cancel">
-						CANCEL
+						Cancel
 					</button>
 				</div>
 			</template>
@@ -301,10 +302,8 @@ defineExpose({ openFile, openFolder, openTarget });
 						:style="{ width: `${isStarting ? 100 : frac * 100}%` }" data-test="progress-fill" />
 				</div>
 				<div class="mt-1 flex justify-between gap-2 font-mono text-[11px] tabular-nums text-dim" data-test="progress-label">
-					<span v-if="isStarting">STARTING… · {{ humanSize(meta?.total_bytes ?? 0) }}</span>
-					<span v-else-if="isFinishing">FINISHING… · {{ humanSize(meta?.total_bytes ?? 0) }}</span>
-					<span v-else>{{ humanSize(meta?.ack_bytes ?? 0) }} / {{ humanSize(meta?.total_bytes ?? 0) }}</span>
-					<span v-if="!isStarting && !isFinishing">ETA {{ eta }}</span>
+					<span>{{ humanSize(meta?.ack_bytes ?? 0) }} / {{ humanSize(meta?.total_bytes ?? 0) }}</span>
+					<span v-if="!isStarting && !isFinishing && eta">{{ eta }} left</span>
 				</div>
 				<ul class="mt-1 font-mono text-[11px] text-faint">
 					<li v-for="(f, i) in files.slice(0, 3)" :key="`${f}-${i}`" class="truncate" :title="f">
@@ -313,7 +312,7 @@ defineExpose({ openFile, openFolder, openTarget });
 				</ul>
 				<div class="mt-2 flex justify-end">
 					<button type="button" class="qsd-action qsd-action-cancel" @click="cancel">
-						CANCEL
+						Cancel
 					</button>
 				</div>
 			</template>
@@ -323,32 +322,32 @@ defineExpose({ openFile, openFolder, openTarget });
 					<button
 						v-if="t.kind === 'Inbound' && files.length === 1"
 						type="button" class="qsd-action" @click="openFile">
-						OPEN FILE
+						Open file
 					</button>
 					<button
 						v-if="t.kind === 'Inbound' && files.length > 0"
 						type="button" class="qsd-action" @click="openFolder">
-						OPEN FOLDER
+						Open folder
 					</button>
 				</template>
 				<button
 					v-else-if="meta?.url"
 					type="button" class="qsd-action" @click="openTarget">
-					OPEN
+					Open
 				</button>
 				<button
 					v-if="(meta?.payload_kind === 'Text' || meta?.payload_kind === 'Url') && (meta?.text || meta?.url || meta?.payload_preview)"
 					type="button" class="qsd-action" @click="copyText">
-					{{ meta?.payload_kind === 'Url' ? 'COPY LINK' : 'COPY' }}
+					{{ meta?.payload_kind === 'Url' ? 'Copy link' : 'Copy' }}
 				</button>
 				<button type="button" class="qsd-action" @click="clear">
-					CLEAR
+					Clear
 				</button>
 			</div>
 
 			<div v-else-if="isTerminalError" class="mt-2 flex justify-end">
 				<button type="button" class="qsd-action" @click="clear">
-					CLEAR
+					Clear
 				</button>
 			</div>
 		</div>

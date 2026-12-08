@@ -72,7 +72,7 @@ onMounted(async () => {
 		await devices.startDiscovery();
 		session.discoveryRunning = true;
 	} catch (e) {
-		toasts.addToast('Discovery unavailable — stage files to retry', ToastType.Error);
+		toasts.addToast('Discovery is unavailable. Add files to try again.', ToastType.Error);
 		console.error(e);
 	}
 
@@ -100,7 +100,7 @@ onMounted(async () => {
 	unlisteners.push(
 		await listen<{ at: number }>(QSD_BLE_PRESENCE_EVENT, (event) => {
 			session.applyBlePresence(event.payload.at);
-			toasts.addToast('A phone nearby is sharing — check visibility', ToastType.Info);
+			toasts.addToast('A phone nearby is sharing. Check your visibility.', ToastType.Info);
 		}),
 	);
 	unlisteners.push(

@@ -9,10 +9,10 @@ const props = defineProps({
 
 const emit = defineEmits(['select']);
 
-const label = computed(() => props.endpoint.name ?? 'UNKNOWN');
+const label = computed(() => props.endpoint.name || 'Unknown device');
 const addr = computed(() => {
 	if (props.endpoint.ip && props.endpoint.port) return `${props.endpoint.ip}:${props.endpoint.port}`;
-	return 'ADDR?';
+	return 'No address';
 });
 </script>
 
@@ -38,7 +38,7 @@ const addr = computed(() => {
 			class="qsd-action qsd-action-primary shrink-0"
 			:aria-label="`Send staged files to ${label}`"
 			@click="emit('select', endpoint.id)">
-			SEND
+			Send
 		</button>
 	</div>
 </template>
