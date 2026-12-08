@@ -128,7 +128,8 @@ export const useTransfersStore = defineStore('transfers', () => {
 		// (fase pre-handshake) + invia TransferCancel (onorato da OutboundRequest).
 		if (id.startsWith('ble-')) {
 			try {
-				await invoke('qsd_cancel_send', { send_id: id });
+				// Tauri maps the Rust `send_id` argument to camelCase.
+				await invoke('qsd_cancel_send', { sendId: id });
 				return;
 			} catch {
 				// fallback al path consenso sotto

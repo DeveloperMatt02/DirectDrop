@@ -6,6 +6,8 @@ use rqs_lib::hdl::info::{TransferMetadata, TransferPayload, TransferPayloadKind}
 use rqs_lib::utils::RemoteDeviceInfo;
 use rqs_lib::{DeviceType, TransferState};
 
+use tauri::Manager;
+
 use crate::AppState;
 use crate::cmds::scan_ble::receiver_token;
 use crate::dto::{GuiError, SendBleInput};
@@ -66,6 +68,7 @@ fn terminal_message(
 #[tauri::command]
 pub async fn qsd_send_ble(
     m: SendBleInput,
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, GuiError> {
     if m.receiver_id.is_empty() {
@@ -173,13 +176,11 @@ pub async fn qsd_send_ble(
             }
             Err(e) => fail(&sender, e.to_string()),
         }
+        // The send is over: its cancel token is no longer needed.
+        if let Ok(mut map) = app.state::<AppState>().ble_cancel.lock() {
+            map.remove(&sid);
+        }
     });
-    // Pulizia entry ctk alla fine: lo fa il task? No (non ha lo State) —
-    // la entry resta fino a cancel o al prossimo send con stesso id;
-    // `qsd_cancel_send` la rimuove dopo il fire. Per evitare leak su send
-    // completati, il frontend chiama clear dopo il terminale oppure un
-    // nuovo scan riusa la mappa. Accettato per F2 (cap implicito: un token
-    // per send attivo).
     Ok(send_id)
 }
 
