@@ -93,7 +93,9 @@ pub fn resolve_target_path(download_dir: &Path, name: Option<&str>) -> Result<Pa
             if n.is_empty() {
                 return Err(GuiError::validation("file name cannot be empty"));
             }
-            if n.contains('/') || n.contains('\\') || n.contains("..") {
+            // ".." inside a name ("draft..v2.pdf") is fine: the single-component and
+            // canonical-path checks below keep the target inside the folder.
+            if n.contains('/') || n.contains('\\') || n == ".." {
                 return Err(GuiError::validation(
                     "file name contains invalid characters or path traversal",
                 ));
@@ -193,6 +195,15 @@ mod tests {
         File::create(&file_path).unwrap();
 
         let resolved = resolve_target_path(tmp.path(), Some("test_file.txt")).unwrap();
+        assert_eq!(resolved, file_path.canonicalize().unwrap());
+    }
+
+    #[test]
+    fn test_resolve_name_with_double_dots() {
+        let tmp = TempTestDir::new("qsd-test-dots");
+        let file_path = tmp.path().join("draft..v2.pdf");
+        File::create(&file_path).unwrap();
+        let resolved = resolve_target_path(tmp.path(), Some("draft..v2.pdf")).unwrap();
         assert_eq!(resolved, file_path.canonicalize().unwrap());
     }
 
