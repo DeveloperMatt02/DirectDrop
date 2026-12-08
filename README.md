@@ -21,7 +21,7 @@ which builds on [RQuickShare](https://github.com/Martichou/rquickshare). The pro
 networking engine come from those projects; DirectDrop adds a desktop app on top of the same
 engine, plus fixes and a release pipeline. See [Credits](#credits).
 
-<p align="center"><img src="docs/screenshots/directdrop.png" width="820" alt="DirectDrop: a photo received from an Android phone over Bluetooth" /></p>
+<p align="center"><img src="docs/screenshots/directdrop.png" width="820" alt="DirectDrop: files sent to an Android phone, with the phone found over the network and over Bluetooth" /></p>
 <p align="center"><img src="docs/screenshots/demo.gif" width="820" alt="Receiving a video from a phone: check the PIN, accept, the transfer moves to Wi-Fi" /></p>
 
 ## Features
