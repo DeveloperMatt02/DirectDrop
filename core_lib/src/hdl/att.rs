@@ -77,6 +77,14 @@ pub struct AttClient {
     sock: Arc<SeqPacket>,
     pending: Arc<Mutex<Option<oneshot::Sender<Vec<u8>>>>>,
     req_lock: Mutex<()>,
+    reader: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for AttClient {
+    // The reader holds the socket too: stop it so the socket closes and the LE link can drop.
+    fn drop(&mut self) {
+        self.reader.abort();
+    }
 }
 
 impl AttClient {
@@ -105,12 +113,13 @@ impl AttClient {
         let sock = Arc::new(sock);
         let pending: Arc<Mutex<Option<oneshot::Sender<Vec<u8>>>>> = Arc::default();
         let (tx, rx) = mpsc::unbounded_channel();
+        let reader = tokio::spawn(Self::reader(sock.clone(), pending.clone(), tx));
         let client = Arc::new(Self {
-            sock: sock.clone(),
-            pending: pending.clone(),
+            sock,
+            pending,
             req_lock: Mutex::new(()),
+            reader,
         });
-        tokio::spawn(Self::reader(sock, pending, tx));
         Ok((client, rx))
     }
 

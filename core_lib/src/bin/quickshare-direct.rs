@@ -244,12 +244,21 @@ async fn ble_adapter() -> Result<bluer::Adapter, anyhow::Error> {
     Ok(adapter)
 }
 
+/// Runs the FastInit advertisement until the guard drops: a phone that isn't on its Receive screen
+/// (a Samsung S23, for one) only advertises as a receiver while it hears it.
+fn fast_init() -> tokio_util::sync::DropGuard {
+    let ctk = tokio_util::sync::CancellationToken::new();
+    tokio::spawn(rqs_lib::hdl::run_fast_init(ctk.clone()));
+    ctk.drop_guard()
+}
+
 fn receiver_label(r: &rqs_lib::hdl::BleReceiver) -> String {
     r.name.clone().unwrap_or_else(|| format!("unnamed device {}", String::from_utf8_lossy(&r.endpoint_id)))
 }
 
 async fn cmd_devices() -> Result<i32, anyhow::Error> {
     let adapter = ble_adapter().await?;
+    let _fast_init = fast_init();
     eprintln!("Scanning for 8 s...");
     let found = rqs_lib::hdl::discover_receivers(
         &adapter,
@@ -306,6 +315,7 @@ async fn cmd_send(args: &[String]) -> Result<i32, anyhow::Error> {
 
     rqs_lib::set_device_name(&device_name());
     let adapter = ble_adapter().await?;
+    let _fast_init = fast_init();
     let mut rep = Reporter::new();
     rep.status("Quick Share", &format!("Looking for {}...", to.as_deref().unwrap_or("a phone in receive mode"))).await;
     let found = rqs_lib::hdl::discover_receivers(

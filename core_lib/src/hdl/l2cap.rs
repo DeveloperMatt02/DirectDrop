@@ -27,6 +27,9 @@ const QS_SVC_HASH: [u8; 3] = [0xfc, 0x9f, 0x5e];
 const CONTROL_PREFIX: [u8; 3] = [0, 0, 0];
 const MAX_MESSAGE: usize = 5 * 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+// The ATT guard brings the LE link up (a Pixel takes ~6 s); past this the L2CAP attempt and the
+// GATT/weave fallback get the rest of the send's link deadline.
+const ATT_GUARD_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// SocketControlFrame { type: INTRODUCTION, introduction { service_id_hash, socket_version: V2 } }
 const INTRODUCTION: [u8; 11] = [0x08, 0x01, 0x12, 0x07, 0x0a, 0x03, 0xfc, 0x9f, 0x5e, 0x10, 0x02];
@@ -81,6 +84,28 @@ pub async fn l2cap_connect(adapter: &Adapter, rx: &BleReceiver) -> Result<Duplex
         .address_type()
         .await
         .unwrap_or(AddressType::LeRandom);
+    // Hold our own ATT client socket on the link before opening the channel. With it, the kernel
+    // doesn't hand the ATT channel to bluetoothd (see att.rs), whose automatic service discovery
+    // otherwise reads attributes some phones protect (seen with a OnePlus Nord4): BlueZ then asks
+    // to pair in the middle of the transfer, covering the phone's Accept prompt, and the link
+    // drops if pairing is declined. Quick Share doesn't need pairing (its channel is UKEY2
+    // encrypted). QSD_L2CAP_ATT_GUARD=0 turns this off.
+    let att_guard = if std::env::var("QSD_L2CAP_ATT_GUARD").map(|v| v != "0").unwrap_or(true) {
+        let guard = crate::hdl::att::AttClient::connect(rx.address, addr_type);
+        match tokio::time::timeout(ATT_GUARD_TIMEOUT, guard).await {
+            Ok(Ok((client, _notifications))) => Some(client),
+            Ok(Err(e)) => {
+                warn!("{INNER_NAME}: ATT guard failed ({e}); bluetoothd may ask to pair");
+                None
+            }
+            Err(_) => {
+                warn!("{INNER_NAME}: ATT guard timed out; bluetoothd may ask to pair");
+                None
+            }
+        }
+    } else {
+        None
+    };
     info!("{INNER_NAME}: connecting to {} PSM {psm}", rx.address);
     let mut s = tokio::time::timeout(
         CONNECT_TIMEOUT,
@@ -114,6 +139,8 @@ pub async fn l2cap_connect(adapter: &Adapter, rx: &BleReceiver) -> Result<Duplex
 
     let (or_side, ours) = tokio::io::duplex(256 * 1024);
     tokio::spawn(async move {
+        // Keeps bluetoothd off the link for as long as the channel lives.
+        let _att_guard = att_guard;
         let (mut l2_rd, mut l2_wr) = tokio::io::split(s);
         let (mut rd, mut wr) = tokio::io::split(ours);
         // Phone → us: acknowledge data packets, drop control packets, forward the data.

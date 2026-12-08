@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use rqs_lib::channel::{ChannelMessage, Message, MessageClient, TransferKind};
 use rqs_lib::hdl::info::{TransferMetadata, TransferPayload, TransferPayloadKind};
@@ -145,33 +145,12 @@ pub async fn qsd_send_ble(
                 return;
             }
         };
-        // L'indirizzo BLE del telefono ruota nel tempo; il token salvato dallo
-        // scan puo' essere stale (la CLI non ha questo problema perche' scopre
-        // e invia in un colpo solo). Re-resolve rapido per endpoint_id prima di
-        // connettere; se non si ritrova, si usa il token originale.
-        let resolved = match rqs_lib::hdl::discover_receivers(
-            &adapter,
-            None,
-            Duration::from_secs(8),
-            Duration::ZERO,
-        )
-        .await
-        {
-            Ok(v) => v
-                .into_iter()
-                .find(|r| r.endpoint_id == receiver.endpoint_id)
-                .unwrap_or_else(|| receiver.clone()),
-            Err(e) => {
-                warn!("{sid}: ble re-resolve failed ({e}); using scanned address");
-                receiver.clone()
-            }
-        };
-        if resolved.address != receiver.address {
-            info!("{sid}: ble address rotated {} -> {}", receiver.address, resolved.address);
-        }
+        // L'indirizzo BLE del telefono ruota nel tempo: `send_files_ble` ascolta
+        // gli annunci dello stesso endpoint_id e si collega all'ultimo indirizzo
+        // sentito (riprovando sul successivo), quindi qui basta il token dello scan.
         let r = rqs_lib::hdl::send_files_ble(
             &adapter,
-            &resolved,
+            &receiver,
             files.clone(),
             sid.clone(),
             sender.clone(),
