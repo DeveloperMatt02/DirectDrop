@@ -137,7 +137,9 @@ pub async fn l2cap_connect(adapter: &Adapter, rx: &BleReceiver) -> Result<Duplex
     write_message(&mut s, &intro).await?;
     info!("{INNER_NAME}: data connection ready");
 
-    let (or_side, ours) = tokio::io::duplex(256 * 1024);
+    // Small on purpose: the sender counts a chunk as sent once it is in this pipe, so a big
+    // buffer makes the progress bar run seconds ahead of the ~64 KB/s link.
+    let (or_side, ours) = tokio::io::duplex(32 * 1024);
     tokio::spawn(async move {
         // Keeps bluetoothd off the link for as long as the channel lives.
         let _att_guard = att_guard;
