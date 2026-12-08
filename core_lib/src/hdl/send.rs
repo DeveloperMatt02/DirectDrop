@@ -144,7 +144,7 @@ async fn connect_fresh(
     receiver: &BleReceiver,
     deadline: tokio::time::Instant,
 ) -> Result<(DuplexStream, bool), anyhow::Error> {
-    let watch = ReceiverWatch::start(adapter, receiver.endpoint_id).await?;
+    let mut watch = ReceiverWatch::start(adapter, receiver.endpoint_id).await?;
     let mut last_err = None;
     loop {
         let (rx, age) = match tokio::time::timeout_at(deadline, watch.next()).await {
@@ -152,6 +152,8 @@ async fn connect_fresh(
             Err(_) => break,
         };
         let addr = rx.address;
+        // No scanning while the link is up: see `ReceiverWatch::pause`.
+        watch.pause().await;
         info!("ble link: trying {addr} (last advertisement {} ms ago)", age.as_millis());
         let started = tokio::time::Instant::now();
         match tokio::time::timeout_at(deadline, connect_once(adapter, &rx)).await {
@@ -163,6 +165,10 @@ async fn connect_fresh(
                 info!("ble link: {addr} failed after {} ms: {e}", started.elapsed().as_millis());
                 watch.failed(addr);
                 last_err = Some(e);
+                if let Err(e) = watch.resume().await {
+                    warn!("ble link: can't scan again: {e}");
+                    break;
+                }
             }
             Err(_) => {
                 info!("ble link: {addr} still connecting at the deadline");

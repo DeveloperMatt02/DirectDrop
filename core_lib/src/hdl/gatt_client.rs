@@ -201,14 +201,38 @@ const HEARD_MAX_AGE: Duration = Duration::from_secs(5);
 /// Listens for the advertisements of the receiver with `endpoint_id` while alive. Only
 /// advertisements heard during the watch count, never addresses from BlueZ's cache.
 pub(crate) struct ReceiverWatch {
+    adapter: Adapter,
+    endpoint_id: [u8; 4],
     state: Arc<std::sync::Mutex<HeardAddresses>>,
     notify: Arc<Notify>,
     max_age: Option<Duration>,
-    task: tokio::task::JoinHandle<()>,
+    task: Option<tokio::task::JoinHandle<()>>,
 }
+
+/// Longest wait for BlueZ to report discovery off after `ReceiverWatch::pause`.
+const DISCOVERY_STOP_WAIT: Duration = Duration::from_secs(2);
 
 impl ReceiverWatch {
     pub(crate) async fn start(adapter: &Adapter, endpoint_id: [u8; 4]) -> Result<Self, anyhow::Error> {
+        let mut w = Self {
+            adapter: adapter.clone(),
+            endpoint_id,
+            state: Arc::new(std::sync::Mutex::new(HeardAddresses::default())),
+            notify: Arc::new(Notify::new()),
+            max_age: None,
+            task: None,
+        };
+        w.resume().await?;
+        Ok(w)
+    }
+
+    /// Starts (again) the discovery session; what was heard and failed before is kept.
+    pub(crate) async fn resume(&mut self) -> Result<(), anyhow::Error> {
+        if self.task.is_some() {
+            return Ok(());
+        }
+        let adapter = &self.adapter;
+        let endpoint_id = self.endpoint_id;
         let known: HashSet<Address> = adapter.device_addresses().await?.into_iter().collect();
         // Without duplicate data BlueZ reports an advertisement only when its content changes, and
         // a phone that keeps its address would never count as heard.
@@ -217,7 +241,7 @@ impl ReceiverWatch {
             duplicate_data: true,
             ..Default::default()
         };
-        let max_age = match adapter.set_discovery_filter(filter).await {
+        self.max_age = match adapter.set_discovery_filter(filter).await {
             Ok(()) => Some(HEARD_MAX_AGE),
             Err(e) => {
                 warn!("{INNER_NAME}: no duplicate-data discovery filter ({e}); any advertisement age counts");
@@ -225,11 +249,9 @@ impl ReceiverWatch {
             }
         };
         let mut events = adapter.discover_devices().await?;
-        let state = Arc::new(std::sync::Mutex::new(HeardAddresses::default()));
-        let notify = Arc::new(Notify::new());
         let svc = Uuid::from_u16(QS_GATT_SERVICE);
         let task = {
-            let (adapter, state, notify) = (adapter.clone(), state.clone(), notify.clone());
+            let (adapter, state, notify) = (adapter.clone(), self.state.clone(), self.notify.clone());
             tokio::spawn(async move {
                 let heard = async |addr: Address| {
                     let Ok(dev) = adapter.device(addr) else { return };
@@ -280,7 +302,40 @@ impl ReceiverWatch {
                 }
             })
         };
-        Ok(Self { state, notify, max_age, task })
+        self.task = Some(task);
+        Ok(())
+    }
+
+    /// Stops the discovery session and waits until BlueZ reports discovery off. Call it before
+    /// connecting: every advertisement BlueZ hears from a device it only knows from a scan (the
+    /// phone's private addresses always are) restarts a 30 s timer (`TemporaryTimeout`) that
+    /// removes the device, and its link with it, even while connected. Connecting clears that
+    /// timer, so no advertisement may arrive once the link is up.
+    pub(crate) async fn pause(&mut self) {
+        let Some(task) = self.task.take() else { return };
+        task.abort();
+        // Dropping the task drops the discovery stream, whose token sends StopDiscovery.
+        let _ = task.await;
+        let until = tokio::time::Instant::now() + DISCOVERY_STOP_WAIT;
+        loop {
+            match self.adapter.is_discovering().await {
+                Ok(false) => return,
+                Ok(true) if tokio::time::Instant::now() < until => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Ok(true) => {
+                    warn!(
+                        "{INNER_NAME}: Bluetooth discovery still on (another program scanning?); \
+                         BlueZ may drop the link 30 s after the phone's last advertisement"
+                    );
+                    return;
+                }
+                Err(e) => {
+                    debug!("{INNER_NAME}: discovery state unknown: {e}");
+                    return;
+                }
+            }
+        }
     }
 
     /// Waits for an address to try: the one heard last (see `HeardAddresses::pick`).
@@ -308,7 +363,9 @@ impl ReceiverWatch {
 
 impl Drop for ReceiverWatch {
     fn drop(&mut self) {
-        self.task.abort();
+        if let Some(t) = &self.task {
+            t.abort();
+        }
     }
 }
 
