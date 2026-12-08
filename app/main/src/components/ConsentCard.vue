@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { TransferView } from '../types/qsd';
-import { baseName, describeTransfer } from '../types/qsd';
+import { baseName, consentTimeoutMs, describeTransfer } from '../types/qsd';
 
 const props = defineProps({
 	transfer: { type: Object as () => TransferView, required: true },
@@ -34,7 +34,7 @@ const remainingSec = computed(() => {
 const frac = computed(() => {
 	const dl = props.transfer.ui.consent_deadline;
 	if (!dl) return 0;
-	return Math.min(1, Math.max(0, (dl - now.value) / 60_000));
+	return Math.min(1, Math.max(0, (dl - now.value) / consentTimeoutMs()));
 });
 
 const description = computed(() => describeTransfer(props.transfer.metadata));

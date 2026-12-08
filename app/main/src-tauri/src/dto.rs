@@ -227,6 +227,8 @@ pub struct SnapshotDto {
     pub download_path: Option<String>,
     pub port: Option<u32>,
     pub discovery_running: bool,
+    /// Seconds before an unanswered transfer is declined (`QSD_CONSENT_TIMEOUT`, default 60).
+    pub consent_timeout_s: u64,
 }
 
 /// Payload `qsd://visibility`.

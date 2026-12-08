@@ -15,6 +15,14 @@ export function isOutboundWaiting(t: Pick<TransferDto, 'kind' | 'state'>): boole
 		&& (t.state === 'SentIntroduction' || t.state === 'WaitingForUserConsent' || HANDSHAKE_STATES.has(t.state));
 }
 
+let consentTimeout = QSD_CONSENT_TIMEOUT_MS;
+/** Consent timeout in ms: the backend's (`QSD_CONSENT_TIMEOUT`) once the snapshot arrives. */
+export function consentTimeoutMs(): number {
+	return consentTimeout;
+}
+export function setConsentTimeoutMs(ms: number): void {
+	if (Number.isFinite(ms) && ms > 0) consentTimeout = ms;
+}
 
 export const QSD_EVENTS = {
 	transfer: 'qsd://transfer',
@@ -154,6 +162,8 @@ export interface SnapshotDto {
 	download_path: string | null;
 	port: number | null;
 	discovery_running: boolean;
+	/** Missing in older backends. */
+	consent_timeout_s?: number;
 }
 
 /** Payload qsd://visibility. */

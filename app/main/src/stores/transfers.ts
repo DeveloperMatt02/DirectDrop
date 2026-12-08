@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import { useToastStore } from '../vue_lib/stores/useToastStore';
 import { ToastType } from '../vue_lib/types';
 import {
-	QSD_CONSENT_TIMEOUT_MS,
+	consentTimeoutMs,
 	transportNotice,
 	type ConsentDto,
 	type SendBleInput,
@@ -70,7 +70,7 @@ export const useTransfersStore = defineStore('transfers', () => {
 					const next = items.value.get(id);
 					if (next) items.value.set(id, { ...next, ui: { ...next.ui, expired: true } });
 				}
-			}, QSD_CONSENT_TIMEOUT_MS),
+			}, consentTimeoutMs()),
 		);
 	}
 
@@ -99,7 +99,7 @@ export const useTransfersStore = defineStore('transfers', () => {
 		}
 
 		if (dto.state === 'WaitingForUserConsent' && prev?.state !== 'WaitingForUserConsent') {
-			view.ui = { consent_deadline: Date.now() + QSD_CONSENT_TIMEOUT_MS, expired: false };
+			view.ui = { consent_deadline: Date.now() + consentTimeoutMs(), expired: false };
 			scheduleExpiry(dto.id);
 		} else if (dto.state !== 'WaitingForUserConsent') {
 			clearExpiry(dto.id);

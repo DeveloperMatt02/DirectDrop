@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { invoke } from '@tauri-apps/api/core';
 import { ref } from 'vue';
 import type { SnapshotDto, VisibilityDto } from '../types/qsd';
+import { setConsentTimeoutMs } from '../types/qsd';
 
 /**
  * Session store: visibility, device_name, download_path, discovery flag.
@@ -26,6 +27,7 @@ export const useSessionStore = defineStore('session', () => {
 			downloadPath.value = snap.download_path;
 			port.value = snap.port;
 			discoveryRunning.value = snap.discovery_running;
+			if (snap.consent_timeout_s) setConsentTimeoutMs(snap.consent_timeout_s * 1000);
 			initialized.value = true;
 		} catch (e) {
 			initError.value = e instanceof Error ? e.message : String(e);

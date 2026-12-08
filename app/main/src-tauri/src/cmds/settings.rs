@@ -29,6 +29,7 @@ pub async fn qsd_snapshot(
             .map(|p| p.to_string_lossy().into_owned()),
         port,
         discovery_running: state.discovery_running.load(Ordering::SeqCst),
+        consent_timeout_s: crate::dto::consent_timeout_secs(),
     })
 }
 
