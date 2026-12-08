@@ -15,7 +15,7 @@ use p256::{EncodedPoint, PublicKey};
 use prost::Message;
 use rand::Rng;
 use sha2::{Digest, Sha256, Sha512};
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::broadcast::error::TryRecvError;
 use tokio::sync::broadcast::{Receiver, Sender};
@@ -87,6 +87,12 @@ pub struct OutboundRequest<S = TcpStream> {
     /// Last time bytes moved on the link: bytes read, and while sending files also bytes written
     /// (the phone can stay silent through a long Bluetooth send). See handle().
     last_activity: tokio::time::Instant,
+    /// Length prefix of the next frame, kept across handle() calls: a select! branch that wins
+    /// mid-prefix must not lose the bytes already read.
+    len_buf: [u8; 4],
+    len_have: usize,
+    /// When set, handle() returns Ok(()) at this instant, between frames (see set_wake_at).
+    wake_at: Option<tokio::time::Instant>,
     /// The receiver's Wi-Fi Direct group / hotspot we joined for the upgrade (left on drop).
     #[cfg(all(feature = "experimental", target_os = "linux"))]
     joined: Option<crate::hdl::JoinGuard>,
@@ -134,9 +140,18 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
             chunk_size: DEFAULT_CHUNK_SIZE,
             slow_link: false,
             last_activity: tokio::time::Instant::now(),
+            len_buf: [0; 4],
+            len_have: 0,
+            wake_at: None,
             #[cfg(all(feature = "experimental", target_os = "linux"))]
             joined: None,
         }
+    }
+
+    /// Makes handle() return Ok(()) at `t` without reading further. Use it instead of a timeout
+    /// around handle(), which can drop it in the middle of a frame.
+    pub fn set_wake_at(&mut self, t: Option<tokio::time::Instant>) {
+        self.wake_at = t;
     }
 
     pub async fn handle(&mut self) -> Result<(), anyhow::Error> {
@@ -156,9 +171,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
         idle_check: bool,
         idle_deadline: tokio::time::Instant,
     ) -> Result<(), anyhow::Error> {
-        // Buffer for the 4-byte length
-        let mut length_buf = [0u8; 4];
-
         tokio::select! {
             i = self.receiver.recv() => {
                 match i {
@@ -189,11 +201,21 @@ impl<S: AsyncRead + AsyncWrite + Unpin> OutboundRequest<S> {
                     }
                 }
             },
-            h = stream_read_exact(&mut self.socket, &mut length_buf) => {
-                h?;
+            n = self.socket.read(&mut self.len_buf[self.len_have..]) => {
+                let n = n?;
+                if n == 0 {
+                    return Err(anyhow!(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)));
+                }
                 self.last_activity = tokio::time::Instant::now();
-
-                self._handle(length_buf).await?
+                self.len_have += n;
+                if self.len_have == 4 {
+                    self.len_have = 0;
+                    let length_buf = self.len_buf;
+                    self._handle(length_buf).await?
+                }
+            }
+            _ = tokio::time::sleep_until(self.wake_at.unwrap_or(idle_deadline)), if self.wake_at.is_some() => {
+                self.wake_at = None;
             }
             _ = tokio::time::sleep_until(idle_deadline), if idle_check => {
                 return Err(anyhow!(

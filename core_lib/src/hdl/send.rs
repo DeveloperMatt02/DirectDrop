@@ -106,11 +106,11 @@ pub async fn send_files_ble(
             Some(t) if or.files_held() => UPGRADE_WAIT.saturating_sub(t.elapsed()),
             _ => Duration::from_secs(3600),
         };
+        // Not a timeout around handle(): that could drop it mid-frame. handle() returns at the
+        // wake time and the loop sends the held files above.
+        or.set_wake_at(Some(tokio::time::Instant::now() + wait));
         let r = tokio::select! {
-            r = tokio::time::timeout(wait, or.handle()) => match r {
-                Ok(r) => r,
-                Err(_) => continue, // upgrade wait over; the files go out above
-            },
+            r = or.handle() => r,
             _ = ctk.cancelled() => {
                 // Dropping `or` closes the link and leaves a joined network.
                 return Ok(TransferState::Cancelled);
