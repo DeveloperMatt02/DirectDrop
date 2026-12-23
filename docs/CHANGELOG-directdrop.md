@@ -39,7 +39,9 @@ left it. Tags `v0.2.0`–`v0.11.5` and `v0.1.0` in this repository also belong t
   daemon back at the next login.
 - The installer says upfront that release builds are x86_64 only, and its prompts no longer abort
   when there is no terminal.
-
+- The packages declared the wrong license: `Cargo.toml` still said AGPL-3.0, left over from before
+  RQuickShare moved to GPL-3.0. They now say GPL-3.0-only, like `LICENSE`, and have a description, a
+  home page and the Utilities menu category instead of Development.
 - From an adversarial review of this release: sender file names like `. .bashrc` still produced a
   hidden file (dots and spaces are now stripped together); a negative or oversized byte payload
   could crash the sender or grow without limit; Cancel on a Bluetooth send never reached it before

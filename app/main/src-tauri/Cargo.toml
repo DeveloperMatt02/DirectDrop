@@ -3,9 +3,10 @@ name = "directdrop"
 version = "0.13.1"
 default-run = "directdrop"
 edition = "2021"
-authors = ["martichou"]
-repository = "https://github.com/Martichou/rquickshare"
-license = "AGPL-3.0"
+authors = ["martichou", "Matteo Trossi"]
+homepage = "https://github.com/DeveloperMatt02/DirectDrop"
+repository = "https://github.com/DeveloperMatt02/DirectDrop"
+license = "GPL-3.0-only"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [build-dependencies]

@@ -17,9 +17,9 @@
     "resources": [],
     "externalBin": [],
     "copyright": "",
-    "category": "DeveloperTool",
-    "shortDescription": "",
-    "longDescription": "",
+    "category": "Utility",
+    "shortDescription": "Quick Share for Linux, even without a shared Wi-Fi",
+    "longDescription": "Send and receive files between Android phones and a Linux PC with Quick Share, over the local network, Wi-Fi Direct or Bluetooth. Based on RQuickShare and quickshare-direct.",
     "macOS": {
       "frameworks": [],
       "exceptionDomain": "",
