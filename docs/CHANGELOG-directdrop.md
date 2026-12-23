@@ -3,7 +3,7 @@
 Changes made in this fork. The root `CHANGELOG.md` is RQuickShare's history, kept as upstream
 left it. Tags `v0.2.0`–`v0.11.5` and `v0.1.0` in this repository also belong to RQuickShare.
 
-## 0.13.1 (unreleased)
+## 0.13.1 (2026-12-23)
 
 ### Security
 
